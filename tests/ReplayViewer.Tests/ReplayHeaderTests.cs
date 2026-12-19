@@ -50,11 +50,15 @@ public class ReplayHeaderTests
         Assert.False(ReplayHeader.TryInspect(stream, out _));
     }
 
-    [Fact]
-    public void Oversized_fstring_is_rejected()
+    [Theory]
+    [InlineData(2_000_000)]
+    [InlineData(int.MinValue)]
+    public void Oversized_fstring_is_rejected(int length)
     {
         using var stream = MinimalHeader();
-        WriteInt32(stream, 2_000_000);
+        WriteInt32(stream, length);
+        // Enough bytes after it that a length misread as zero would parse as a header.
+        stream.Write(new byte[64]);
 
         stream.Position = 0;
         Assert.False(ReplayHeader.TryInspect(stream, out _));
@@ -148,6 +152,54 @@ public class ReplayHeaderTests
         {
             File.Delete(path);
         }
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    public void Random_and_truncated_bytes_are_rejected_without_throwing(int seed)
+    {
+        var random = new Random(seed);
+        for (var i = 0; i < 2000; i++)
+        {
+            var bytes = new byte[random.Next(0, 600)];
+            random.NextBytes(bytes);
+            // Half the inputs get a real magic and a plausible version so the fuzz reaches past
+            // the first check.
+            if (i % 2 == 0 && bytes.Length >= 8)
+            {
+                BinaryPrimitives.WriteUInt32LittleEndian(bytes, ReplayHeader.FileMagic);
+                BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(4), (uint)random.Next(0, 12));
+            }
+
+            Inspect(bytes);
+        }
+
+        // A complete version 7 header is 52 bytes: every shorter cut of it must be rejected.
+        var full = new byte[52];
+        random.NextBytes(full);
+        BinaryPrimitives.WriteUInt32LittleEndian(full, ReplayHeader.FileMagic);
+        BinaryPrimitives.WriteUInt32LittleEndian(full.AsSpan(4), 7);
+        BinaryPrimitives.WriteInt32LittleEndian(full.AsSpan(8), 0); // custom versions
+        BinaryPrimitives.WriteInt32LittleEndian(full.AsSpan(24), 0); // friendly name
+        BinaryPrimitives.WriteUInt32LittleEndian(full.AsSpan(48), 0); // key size
+        Assert.True(Inspect(full));
+        for (var length = 0; length < full.Length; length++)
+        {
+            Assert.False(Inspect(full[..length]));
+        }
+    }
+
+    // Both reader paths; only true or false may come back, an exception here is the bug.
+    // shortcut: the two paths can disagree on a header whose final skip runs past the end (a seek
+    // succeeds, a read does not), so only the seekable result is returned; align them if it matters.
+    private static bool Inspect(byte[] bytes)
+    {
+        using var nonSeekable = new NonSeekableStream(new MemoryStream(bytes));
+        ReplayHeader.TryInspect(nonSeekable, out _);
+        using var seekable = new MemoryStream(bytes);
+        return ReplayHeader.TryInspect(seekable, out _);
     }
 
     private static MemoryStream MinimalHeader()

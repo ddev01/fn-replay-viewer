@@ -135,13 +135,14 @@ public static class ReplayHeader
                 return true;
             }
 
-            var byteCount = length < 0 ? -2 * length : length;
-            if (byteCount is < 0 or > 1_000_000)
+            // long: -2 * int.MinValue wraps to 0 in int, which would accept a bogus length.
+            var byteCount = length < 0 ? -2L * length : length;
+            if (byteCount > 1_000_000)
             {
                 return false;
             }
 
-            Skip(byteCount);
+            Skip((int)byteCount);
             return true;
         }
 
