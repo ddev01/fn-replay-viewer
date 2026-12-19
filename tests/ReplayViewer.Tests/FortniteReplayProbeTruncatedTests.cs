@@ -18,22 +18,22 @@ public sealed class FortniteReplayProbeTruncatedTests : IDisposable
     public void Dispose() => File.Delete(_path);
 
     [Fact]
-    public async Task A_truncated_replay_is_reported_as_unreadable()
+    public void A_truncated_replay_is_reported_as_unreadable()
     {
         var probe = new FortniteReplayProbe();
 
-        await Assert.ThrowsAsync<UnreadableReplayException>(() =>
-            probe.ReadAsync(_path, TestContext.Current.CancellationToken)
+        Assert.Throws<UnreadableReplayException>(() =>
+            probe.Read(_path)
         );
     }
 
     [Fact]
-    public async Task The_unreadable_message_says_it_may_still_be_recording()
+    public void The_unreadable_message_says_it_may_still_be_recording()
     {
         var probe = new FortniteReplayProbe();
 
-        var ex = await Assert.ThrowsAsync<UnreadableReplayException>(() =>
-            probe.ReadAsync(_path, TestContext.Current.CancellationToken)
+        var ex = Assert.Throws<UnreadableReplayException>(() =>
+            probe.Read(_path)
         );
 
         Assert.Contains("still be recording", ex.Message, StringComparison.OrdinalIgnoreCase);

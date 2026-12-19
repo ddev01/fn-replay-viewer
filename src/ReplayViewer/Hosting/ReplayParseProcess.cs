@@ -75,7 +75,7 @@ internal static class ReplayParseProcess
 
             if (child.ExitCode != 0)
             {
-                if (child.ExitCode == 3)
+                if (child.ExitCode == FortniteReplayProbe.StallExitCode)
                 {
                     throw new UnreadableReplayException(Stalled) { IsPermanent = true };
                 }
@@ -141,10 +141,7 @@ internal static class ReplayParseCommand
                 return 1;
             }
 
-            // The parent owns the deadline (and kills this process), so a second, equal timer here
-            // would only race it and report the same slow file as 422 instead of 504.
-            var probe = new FortniteReplayProbe { Timeout = System.Threading.Timeout.InfiniteTimeSpan };
-            var snapshot = probe.Read(replayPath, CancellationToken.None);
+            var snapshot = new FortniteReplayProbe().Read(replayPath);
             snapshot = snapshot with { SourceFileName = Path.GetFileName(replayPath) };
             var match = MatchAssembler.Build(snapshot, DateTimeOffset.UtcNow);
             File.WriteAllText(outputPath, JsonSerializer.Serialize(match, HttpJson.Options));

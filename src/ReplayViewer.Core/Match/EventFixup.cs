@@ -109,7 +109,7 @@ public static class EventFixup
             && !IsEnvironmentName(row.ActorName)
         );
 
-    private static bool IsEnvironmentName(string name) =>
+    internal static bool IsEnvironmentName(string? name) =>
         name is "Storm" or "Fall" or "Environment";
 
     private static bool IsNearDuplicate(List<EventSnapshot> kept, EventSnapshot row)

@@ -4,17 +4,17 @@ public class FortniteReplayProbeTests
 {
     // These two need a real .replay in the Demos folder, so they skip on CI.
     [Fact]
-    public async Task Parses_a_local_demo_when_present()
+    public void Parses_a_local_demo_when_present()
     {
-        var snapshot = await ReadNewestFinishedAsync();
+        var snapshot = ReadNewestFinished();
         Assert.SkipWhen(snapshot is null, "No finished replay in the Demos folder.");
         Assert.NotEmpty(snapshot!.Players);
     }
 
     [Fact]
-    public async Task Owner_timeline_does_not_repeat_the_same_elim()
+    public void Owner_timeline_does_not_repeat_the_same_elim()
     {
-        var snapshot = await ReadNewestFinishedAsync();
+        var snapshot = ReadNewestFinished();
         Assert.SkipWhen(snapshot is null, "No finished replay in the Demos folder.");
 
         var you = snapshot!.Players.FirstOrDefault(p => p.IsReplayOwner);
@@ -41,24 +41,11 @@ public class FortniteReplayProbeTests
         Assert.Empty(repeats);
     }
 
-    [Fact]
-    public void Cancelled_read_stops_before_parsing()
-    {
-        using var cancelled = new CancellationTokenSource();
-        cancelled.Cancel();
-
-#pragma warning disable xUnit1051 // A cancelled token is the point of this test.
-        Assert.ThrowsAny<OperationCanceledException>(() =>
-            new FortniteReplayProbe().Read("missing.replay", cancelled.Token)
-        );
-#pragma warning restore xUnit1051
-    }
-
     /// <summary>
     /// Newest replay that actually parses. While Fortnite is recording, the newest file is
     /// half written and is rejected, so this walks down the list rather than taking the top.
     /// </summary>
-    private static async Task<ParsedReplaySnapshot?> ReadNewestFinishedAsync()
+    private static ParsedReplaySnapshot? ReadNewestFinished()
     {
         var demos = DemosFolder.DefaultPath;
         if (!Directory.Exists(demos))
@@ -81,10 +68,7 @@ public class FortniteReplayProbeTests
                 {
                     OnStall = () => throw new UnreadableReplayException("stalled"),
                 };
-                var snapshot = await probe.ReadAsync(
-                    info.FullName,
-                    TestContext.Current.CancellationToken
-                );
+                var snapshot = probe.Read(info.FullName);
                 // Some finished replays never record an owner, and the Owner_timeline test
                 // needs one, so keep looking rather than taking the newest blindly.
                 if (snapshot.Players.Any(p => p.IsReplayOwner))

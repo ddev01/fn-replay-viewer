@@ -8,17 +8,16 @@ namespace ReplayViewer.Core;
 
 public sealed class FortniteReplayProbe
 {
-    public static readonly TimeSpan DefaultTimeout = TimeSpan.FromSeconds(60);
+    /// <summary>The parse child's exit code when <see cref="OnStall"/> ends it.</summary>
+    public const int StallExitCode = 3;
 
     private static readonly ParseMode[] Modes = [ParseMode.Full, ParseMode.Minimal];
-
-    public TimeSpan Timeout { get; init; } = DefaultTimeout;
 
     /// <summary>
     /// The parser loops forever on a corrupt replay and cannot be cancelled, so the child process
     /// that owns it is ended instead. This only runs in that child.
     /// </summary>
-    public Action OnStall { get; init; } = () => Environment.Exit(3);
+    public Action OnStall { get; init; } = () => Environment.Exit(StallExitCode);
 
     /// <summary>
     /// A healthy replay moves to the next data chunk every few milliseconds; two seconds without
@@ -26,37 +25,14 @@ public sealed class FortniteReplayProbe
     /// </summary>
     public TimeSpan StallWindow { get; init; } = TimeSpan.FromSeconds(2);
 
-    public ParsedReplaySnapshot Read(string copiedReplayPath, CancellationToken cancellationToken)
+    /// <summary>
+    /// Parses synchronously. The deadline belongs to the parent process, which kills the parse
+    /// child (see <c>ReplayParseProcess</c>); the parser itself cannot be cancelled.
+    /// </summary>
+    public ParsedReplaySnapshot Read(string path)
     {
-        return ReadAsync(copiedReplayPath, cancellationToken).GetAwaiter().GetResult();
-    }
+        ArgumentException.ThrowIfNullOrWhiteSpace(path);
 
-    public async Task<ParsedReplaySnapshot> ReadAsync(
-        string copiedReplayPath,
-        CancellationToken cancellationToken
-    )
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(copiedReplayPath);
-
-        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        timeout.CancelAfter(Timeout);
-
-        try
-        {
-            return await Task.Run(() => Parse(copiedReplayPath), timeout.Token)
-                .WaitAsync(timeout.Token)
-                .ConfigureAwait(false);
-        }
-        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
-        {
-            throw new TimeoutException(
-                $"Replay parse timed out after {Timeout.TotalSeconds:0}s."
-            );
-        }
-    }
-
-    private ParsedReplaySnapshot Parse(string path)
-    {
         FortniteReplay? chosen = null;
         ReplayReader? chosenReader = null;
         Exception? failure = null;
@@ -425,7 +401,8 @@ public sealed class FortniteReplayProbe
                 var target = LookupEpic(byEpic, elim.Eliminated);
                 mapped.Add(
                     new EventSnapshot(
-                        ParseTime(elim.Time),
+                        // The parser's Time is "mm:ss" text; the chunk's start is the exact ms.
+                        elim.Info is { } info ? info.StartTime / 1000.0 : 0,
                         kind,
                         actor?.EpicId ?? elim.Eliminator,
                         FirstName(actor?.DisplayName, ReadableName(elim.EliminatorInfo?.Id)),
@@ -462,7 +439,7 @@ public sealed class FortniteReplayProbe
         var actor = LookupEpic(byEpic, row.ActorId);
         var target = LookupEpic(byEpic, row.TargetId);
         var actorName = actor?.DisplayName;
-        if (string.IsNullOrWhiteSpace(actorName) && row.ActorName is "Storm" or "Fall" or "Environment")
+        if (string.IsNullOrWhiteSpace(actorName) && EventFixup.IsEnvironmentName(row.ActorName))
         {
             actorName = row.ActorName;
         }
@@ -520,22 +497,5 @@ public sealed class FortniteReplayProbe
 
     private static string? FirstName(string? preferred, string? fallback) =>
         !string.IsNullOrWhiteSpace(preferred) ? preferred : fallback;
-
-    private static double ParseTime(string? time)
-    {
-        if (
-            double.TryParse(
-                time,
-                System.Globalization.NumberStyles.Float,
-                CultureInfo.InvariantCulture,
-                out var seconds
-            )
-        )
-        {
-            return seconds;
-        }
-
-        return 0;
-    }
 
 }

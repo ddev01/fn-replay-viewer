@@ -23,11 +23,11 @@ public class FortniteReplayProbeMappingTests
             ],
             eliminations:
             [
-                Elim("epic-a", "epic-b", "12.5", knocked: true, gun: 3),
-                Elim("epic-a", "epic-b", "20"),
-                Elim("epic-a", "epic-a", "30"),
-                Elim("epic-a", "epic-b", "not-a-number", gun: 5),
-                Elim(hexId, "Unknown Target", "50"),
+                Elim("epic-a", "epic-b", 12_500, knocked: true, gun: 3),
+                Elim("epic-a", "epic-b", 80_250),
+                Elim("epic-a", "epic-a", 90_000),
+                Elim("epic-a", "epic-b", startMs: null, gun: 5),
+                Elim(hexId, "Unknown Target", 3_725_000),
             ]
         );
 
@@ -37,7 +37,7 @@ public class FortniteReplayProbeMappingTests
             [EventKind.Finish, EventKind.Knock, EventKind.Finish, EventKind.SelfElim, EventKind.Finish],
             events.Select(e => e.Kind)
         );
-        Assert.Equal([0, 12.5, 20, 30, 50], events.Select(e => e.TimeSeconds));
+        Assert.Equal([0, 12.5, 80.25, 90, 3725], events.Select(e => e.TimeSeconds));
         Assert.Equal("5", events[0].Weapon);
         Assert.Equal("epic-a", events[1].ActorId);
         Assert.Equal("Alice", events[1].ActorName);
@@ -284,7 +284,7 @@ public class FortniteReplayProbeMappingTests
     private static PlayerElimination Elim(
         string eliminator,
         string eliminated,
-        string time,
+        uint? startMs,
         bool knocked = false,
         byte gun = 0
     )
@@ -292,7 +292,13 @@ public class FortniteReplayProbeMappingTests
         var elim = new PlayerElimination();
         SetInternal(elim, "EliminatorInfo", Info(eliminator));
         SetInternal(elim, "EliminatedInfo", Info(eliminated));
-        SetInternal(elim, "Time", time);
+        if (startMs is uint ms)
+        {
+            // What the parser fills in: the event chunk's start, and Time as "mm:ss" text.
+            elim.Info = new Unreal.Core.Models.EventInfo { StartTime = ms };
+            SetInternal(elim, "Time", $"{TimeSpan.FromMilliseconds(ms).Minutes:D2}:{TimeSpan.FromMilliseconds(ms).Seconds:D2}");
+        }
+
         SetInternal(elim, "Knocked", knocked);
         SetInternal(elim, "GunType", gun);
         return elim;
