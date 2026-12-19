@@ -273,17 +273,29 @@ public sealed class MatchRoutesTests : IAsyncLifetime
         // pieces. HttpListener buffers the entity body, so this cannot be forced over the wire.
         var payload = """{"path":"demo.replay"}""";
         using var stream = new OneByteStream(Encoding.UTF8.GetBytes(payload));
-        using var reader = new StreamReader(stream, Encoding.UTF8);
-        var buffer = new char[1024];
 
-        var total = await MatchRoutes.ReadAllAsync(
-            reader,
-            buffer,
-            TestContext.Current.CancellationToken
-        );
+        var body = await HttpJson.ReadBodyAsync(stream, Encoding.UTF8, TestContext.Current.CancellationToken);
 
-        Assert.Equal(payload.Length, total);
-        Assert.Equal(payload, new string(buffer, 0, total));
+        Assert.Equal(payload, body);
+    }
+
+    [Fact]
+    public async Task A_body_over_the_limit_is_refused()
+    {
+        using var stream = new OneByteStream(new byte[64 * 1024 + 1]);
+
+        Assert.Null(await HttpJson.ReadBodyAsync(stream, Encoding.UTF8, TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task A_scrape_path_that_is_not_a_string_is_400()
+    {
+        ResetLastMatch();
+
+        using var response = await Post("""{"path":123}""", "application/json");
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal(0, _scraper.Calls);
     }
 
     [Fact]

@@ -30,7 +30,7 @@ internal sealed class SingleInstance : IDisposable
     {
         Process.Start(
             new ProcessStartInfo { FileName = AppPaths.ListenPrefix, UseShellExecute = true }
-        );
+        )?.Dispose();
     }
 
     public void Dispose()

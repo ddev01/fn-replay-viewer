@@ -6,7 +6,6 @@ namespace ReplayViewer;
 
 internal sealed class MatchRoutes : IHttpRoute
 {
-    private const int MaxBodyBytes = 64 * 1024;
     private static readonly SemaphoreSlim ScrapeGate = new(1, 1);
     private static readonly object ApplyGate = new();
     private static MatchDocument? s_last;
@@ -183,19 +182,11 @@ internal sealed class MatchRoutes : IHttpRoute
 
     private async Task DeleteDemos(HttpListenerContext context, CancellationToken cancellationToken)
     {
-        var request = context.Request;
         var response = context.Response;
-
-        if (!(request.ContentType ?? "").StartsWith("application/json", StringComparison.OrdinalIgnoreCase))
-        {
-            await HttpJson.WriteErrorAsync(response, 415, "Expected JSON.").ConfigureAwait(false);
-            return;
-        }
-
-        var body = await ReadBodyAsync(request, cancellationToken).ConfigureAwait(false);
+        var body = await HttpJson.ReadJsonBodyAsync(context.Request, response, cancellationToken)
+            .ConfigureAwait(false);
         if (body is null)
         {
-            await HttpJson.WriteErrorAsync(response, 413, "Request body is too large.").ConfigureAwait(false);
             return;
         }
 
@@ -236,20 +227,11 @@ internal sealed class MatchRoutes : IHttpRoute
 
     private async Task Scrape(HttpListenerContext context, CancellationToken cancellationToken)
     {
-        var request = context.Request;
         var response = context.Response;
-
-        var contentType = request.ContentType ?? "";
-        if (!contentType.StartsWith("application/json", StringComparison.OrdinalIgnoreCase))
-        {
-            await HttpJson.WriteErrorAsync(response, 415, "Expected JSON.").ConfigureAwait(false);
-            return;
-        }
-
-        var body = await ReadBodyAsync(request, cancellationToken).ConfigureAwait(false);
+        var body = await HttpJson.ReadJsonBodyAsync(context.Request, response, cancellationToken)
+            .ConfigureAwait(false);
         if (body is null)
         {
-            await HttpJson.WriteErrorAsync(response, 413, "Request body is too large.").ConfigureAwait(false);
             return;
         }
 
@@ -263,11 +245,15 @@ internal sealed class MatchRoutes : IHttpRoute
                 return;
             }
 
-            if (
-                doc.RootElement.TryGetProperty("path", out var pathProp)
-                && pathProp.ValueKind == JsonValueKind.String
-            )
+            if (doc.RootElement.TryGetProperty("path", out var pathProp))
             {
+                // Anything but a string or null would otherwise fall through to "open the latest".
+                if (pathProp.ValueKind is not (JsonValueKind.String or JsonValueKind.Null))
+                {
+                    await HttpJson.WriteErrorAsync(response, 400, "path must be a string.").ConfigureAwait(false);
+                    return;
+                }
+
                 replayPath = pathProp.GetString();
             }
         }
@@ -311,57 +297,5 @@ internal sealed class MatchRoutes : IHttpRoute
         }
 
         await HttpJson.WriteJsonAsync(context.Response, last, fileName: fileName).ConfigureAwait(false);
-    }
-
-    /// <summary>
-    /// Fills <paramref name="buffer"/> from <paramref name="reader"/> until the stream ends or the
-    /// buffer is full. A single ReadAsync returns only what has arrived, not the whole body.
-    /// </summary>
-    internal static async Task<int> ReadAllAsync(
-        StreamReader reader,
-        char[] buffer,
-        CancellationToken cancellationToken
-    )
-    {
-        var total = 0;
-        while (total < buffer.Length)
-        {
-            var read = await reader.ReadAsync(buffer.AsMemory(total), cancellationToken)
-                .ConfigureAwait(false);
-            if (read == 0)
-            {
-                break;
-            }
-
-            total += read;
-        }
-
-        return total;
-    }
-
-    internal static async Task<string?> ReadBodyAsync(
-        HttpListenerRequest request,
-        CancellationToken cancellationToken
-    )
-    {
-        if (!request.HasEntityBody)
-        {
-            return "";
-        }
-
-        if (request.ContentLength64 > MaxBodyBytes)
-        {
-            return null;
-        }
-
-        using var reader = new StreamReader(request.InputStream, request.ContentEncoding);
-        var buffer = new char[MaxBodyBytes + 1];
-        var total = await ReadAllAsync(reader, buffer, cancellationToken).ConfigureAwait(false);
-        if (total > MaxBodyBytes)
-        {
-            return null;
-        }
-
-        return new string(buffer, 0, total);
     }
 }

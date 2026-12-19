@@ -78,17 +78,9 @@ internal sealed class LinkingRoutes : IHttpRoute, IDisposable
         }
         else
         {
-            if (!(request.ContentType ?? "").StartsWith("application/json", StringComparison.OrdinalIgnoreCase))
-            {
-                await HttpJson.WriteErrorAsync(response, 415, "Expected JSON.").ConfigureAwait(false);
-                return;
-            }
-
-            body = await MatchRoutes.ReadBodyAsync(request, cancellationToken).ConfigureAwait(false);
+            body = await HttpJson.ReadJsonBodyAsync(request, response, cancellationToken).ConfigureAwait(false);
             if (body is null)
             {
-                await HttpJson.WriteErrorAsync(response, 413, "Request body is too large.")
-                    .ConfigureAwait(false);
                 return;
             }
 
