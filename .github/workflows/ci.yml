@@ -73,6 +73,9 @@ jobs:
       - name: npm ci
         run: npm ci
 
+      - name: npm audit
+        run: npm audit --audit-level=high
+
       # Browser binaries only; keyed on the lockfile, so a Playwright bump refreshes them.
       - name: Cache Playwright browsers
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0

@@ -1,7 +1,7 @@
 name: CodeQL
 
 on:
-  # Only C# is analysed, so changes that touch no C# input skip the run.
+  # Changes that touch no analysed input (C#, UI JS/TS, workflows) skip the run.
   push:
     branches: [develop]
     paths:
@@ -11,7 +11,10 @@ on:
       - "**.targets"
       - "global.json"
       - "**/packages.lock.json"
-      - ".github/workflows/codeql.yml"
+      - "**.js"
+      - "**.ts"
+      - "**.html"
+      - ".github/workflows/**"
   pull_request:
     branches: [develop]
     paths:
@@ -21,7 +24,10 @@ on:
       - "**.targets"
       - "global.json"
       - "**/packages.lock.json"
-      - ".github/workflows/codeql.yml"
+      - "**.js"
+      - "**.ts"
+      - "**.html"
+      - ".github/workflows/**"
   schedule:
     - cron: "0 6 * * 1"
 
@@ -34,17 +40,29 @@ concurrency:
 
 jobs:
   analyze:
-    runs-on: windows-latest
+    runs-on: ${{ matrix.os }}
     permissions:
       contents: read
       security-events: write
       packages: read
       actions: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - language: csharp
+            os: windows-latest
+          # JS and workflows need no .NET, so they run on the cheaper Linux runner.
+          - language: javascript-typescript
+            os: ubuntu-latest
+          - language: actions
+            os: ubuntu-latest
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Setup .NET
+        if: matrix.language == 'csharp'
         uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           global-json-file: global.json
@@ -54,8 +72,9 @@ jobs:
       - name: Initialize CodeQL
         uses: github/codeql-action/init@33d7b85da1a04171e211befe2c739303b9a4c066 # v4.39.3
         with:
-          languages: csharp
-          # No build: the extractor resolves the project itself, which skips a ~60s compile.
+          languages: ${{ matrix.language }}
+          # No build: the C# extractor resolves the project itself, which skips a ~60s compile.
+          # JS and actions have no build step anyway.
           build-mode: none
           # The test project runs its own loopback server, and its response writes are
           # structurally the sinks cs/web/xss looks for.
@@ -65,3 +84,5 @@ jobs:
 
       - name: Analyze
         uses: github/codeql-action/analyze@33d7b85da1a04171e211befe2c739303b9a4c066 # v4.39.3
+        with:
+          category: /language:${{ matrix.language }}
