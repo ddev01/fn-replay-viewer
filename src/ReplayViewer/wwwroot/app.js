@@ -1,7 +1,7 @@
 // @ts-check
 // Page bootstrap: scraping a replay, the URL, the update banner and event wiring. The match logic is
 // in model.js, rendering in view.js and the Demos panel in demos.js.
-import { $, $input, setPressed, showStatus, tabButtons } from "./dom.js";
+import { $, $input, api, setPressed, showStatus, tabButtons } from "./dom.js";
 import {
   initDemoTools,
   isDemoNameHidden,
@@ -60,6 +60,24 @@ function showEmpty(message) {
   $("empty").hidden = false;
 }
 
+/** The app exited or the listener is gone; leaving "Scraping…" or a blank page up would be a lie. */
+function showUnreachable() {
+  showStatus("Could not reach Replay Viewer.");
+  showEmpty("Could not reach Replay Viewer. Is it still running in the tray?");
+}
+
+/**
+ * Opens the newest replay the sidebar lists. With an account switched off the server's own pick
+ * could be one of its replays, so it is only asked when nothing is hidden.
+ */
+function openNewest() {
+  const newest = newestOpenableDemo();
+  if (newest) return scrape(newest.path, newest.name);
+  if (state.filters.hiddenAccounts.size === 0) return scrape("");
+  showEmpty("No replay to show from the accounts that are switched on.");
+  return undefined;
+}
+
 /**
  * @param {string} path
  * @param {string} [name]
@@ -115,9 +133,7 @@ async function scrape(path, name, push) {
     loadDemos();
     linkReplay(state.match);
   } catch {
-    // The app exited or the listener is gone; leaving "Scraping…" up would be a lie.
-    showStatus("Could not reach Replay Viewer.");
-    showEmpty("Could not reach Replay Viewer. Is it still running in the tray?");
+    showUnreachable();
   } finally {
     clearTimeout(bannerDelay);
     scraping = false;
@@ -145,10 +161,8 @@ async function linkReplay(match) {
  */
 async function loadUpdateBanner() {
   try {
-    const res = await fetch("/api/update");
-    if (!res.ok) return;
     /** @type {UpdateInfo} */
-    const info = await res.json();
+    const info = await api("GET", "/api/update");
     if (!info.staged && !info.available) return;
     const version = info.stagedVersion || info.available || "";
     $("update-title").textContent = info.staged
@@ -169,21 +183,18 @@ $("update-apply").addEventListener("click", async () => {
   const button = /** @type {HTMLButtonElement} */ ($("update-apply"));
   button.disabled = true;
   try {
-    const res = await fetch("/api/update/apply", { method: "POST" });
-    if (!res.ok) {
-      $("update-detail").textContent = "No update is ready yet.";
-      button.disabled = false;
-      return;
-    }
+    await api("POST", "/api/update/apply");
     $("update-detail").textContent = "Restarting Replay Viewer…";
-  } catch {
-    $("update-detail").textContent = "Could not reach Replay Viewer.";
+  } catch (err) {
+    // The server's 409 says "No update is ready."; a dead listener says it could not be reached.
+    $("update-detail").textContent = err instanceof Error ? err.message : String(err);
     button.disabled = false;
   }
 });
+// The empty state can follow a failed start (nothing loaded at all), so try the whole start again.
 $("empty-retry").addEventListener("click", () => {
   $("empty").hidden = true;
-  scrape(replayFromUrl() || "");
+  startPage(loadDemos());
 });
 $("empty-demos").addEventListener("click", () => setDemosOpen(true));
 
@@ -249,18 +260,19 @@ fetch("/api/config")
   .catch(() => {
     /* config is optional: no NameFN links when the endpoint is down */
   });
-const firstLoad = loadDemos();
 loadUpdateBanner();
 // Show what the server already has, so reloading stays on the same replay. The URL wins when it
 // names a replay: that covers a browser restart, where the server has nothing cached yet. With
 // neither, open the newest replay the sidebar lists: the server's own pick only looks at files in
 // the Demos folder, so it fails when the listed replays are cached copies of deleted files.
 // Anything from an account the user switched off is skipped, so it can never be what shows first.
-async function start() {
+/** @param {Promise<void>} demosLoad */
+async function start(demosLoad) {
+  // Not api(): a 404 here is the normal "nothing opened yet", not an error.
   const res = await fetch("/api/match");
   /** @type {MatchDocument | null} */
   const last = res.ok ? await res.json() : null;
-  await firstLoad;
+  await demosLoad;
   const match = last && !isDemoNameHidden(last.sourceFile) ? last : null;
   let wanted = replayFromUrl();
   if (wanted && isDemoNameHidden(wanted)) {
@@ -279,11 +291,17 @@ async function start() {
     return undefined;
   }
   if (wanted) return scrape(wanted);
-  const newest = newestOpenableDemo();
-  return newest ? scrape(newest.path, newest.name) : scrape("");
+  return openNewest();
 }
-start().catch(() => {
-  /* the listener is gone; scrape() already reports that on the status line */
-});
+/** @param {Promise<void>} demosLoad */
+function startPage(demosLoad) {
+  // Only /api/match can throw here: the listener is gone before anything was shown.
+  start(demosLoad).catch(showUnreachable);
+}
+startPage(loadDemos());
 
-window.addEventListener("popstate", () => scrape(replayFromUrl() || ""));
+window.addEventListener("popstate", () => {
+  const wanted = replayFromUrl();
+  if (wanted) scrape(wanted);
+  else openNewest();
+});

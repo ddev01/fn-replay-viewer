@@ -172,7 +172,7 @@ export function classifyPlaylist(playlist) {
  * @param {DemoListItem} demo
  * @returns {string}
  */
-export function demoDay(demo) {
+function demoDay(demo) {
   const stamp = demo.recordedAt || demo.lastWriteUtc;
   const date = stamp ? new Date(stamp) : null;
   if (!date || Number.isNaN(date.getTime())) return "";
@@ -185,7 +185,7 @@ export function demoDay(demo) {
  * @param {DemoFilters} f
  * @returns {boolean}
  */
-export function matchesFilters(demo, f) {
+function matchesFilters(demo, f) {
   if (isAccountHidden(demo, f)) return false;
   const { size, ranked, build } = classifyPlaylist(demo.playlist);
   if (f.sizes.size && !(size && f.sizes.has(size))) return false;

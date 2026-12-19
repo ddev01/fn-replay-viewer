@@ -10,7 +10,7 @@ import {
   mapChoices,
   saveHiddenAccounts,
 } from "./demo-filter.js";
-import { $, showStatus } from "./dom.js";
+import { $, api, showStatus } from "./dom.js";
 import { prettyPlaylist } from "./format.js";
 import { demoFlag, fetchLookups } from "./linking.js";
 import { themedIcon } from "./markup.js";
@@ -223,7 +223,7 @@ function demoRow(demo) {
 /**
  * @param {number} count
  */
-export function appendDemos(count) {
+function appendDemos(count) {
   const list = $("demos");
   const end = Math.min(state.visibleDemos.length, state.demosShown + count);
   for (let i = state.demosShown; i < end; i += 1) {
@@ -236,7 +236,7 @@ export function appendDemos(count) {
  * A tall window fits the whole first page, so the panel never scrolls and no scroll event ever
  * pages in the rest. Keep adding rows until the list is taller than the panel.
  */
-export function fillDemos() {
+function fillDemos() {
   const panel = $("demos-panel");
   if (panel.clientHeight === 0) return;
   while (state.demosShown < state.visibleDemos.length && panel.scrollHeight <= panel.clientHeight) {
@@ -285,15 +285,20 @@ export function refreshDemoFlags() {
   renderDemos();
 }
 
+/** A load asked for while one was in flight; that one may predate a delete, so run again after it. */
+let demosStale = false;
+
 export async function loadDemos() {
-  if (state.loadingDemos) return;
+  if (state.loadingDemos) {
+    demosStale = true;
+    return;
+  }
   state.loadingDemos = true;
   state.lastDemosRefresh = Date.now();
   clearTimeout(state.demosTimer);
   try {
-    const res = await fetch("/api/demos");
     /** @type {DemosResponse} */
-    const data = await res.json();
+    const data = await api("GET", "/api/demos");
     state.demos = data.demos;
     state.backfill = data.backfill;
     const names = new Set(data.demos.map((demo) => demo.name));
@@ -305,7 +310,10 @@ export async function loadDemos() {
     showStatus("Could not load the replay list.");
   } finally {
     state.loadingDemos = false;
-    if (state.backfill) {
+    if (demosStale) {
+      demosStale = false;
+      loadDemos();
+    } else if (state.backfill) {
       state.demosTimer = setTimeout(loadDemos, 2000);
     }
   }
@@ -518,8 +526,12 @@ function setSearch(open) {
   }
 }
 
+/** @type {ReturnType<typeof setTimeout> | undefined} */
+let searchTimer;
+
 /** @param {string} player */
 function setPlayerSearch(player) {
+  clearTimeout(searchTimer);
   $("player-search-clear").hidden = player === "";
   state.filters = { ...state.filters, player };
   state.demosRev += 1;
@@ -569,14 +581,8 @@ function askDelete() {
 async function deleteSelected() {
   $("demos-confirm").hidden = true;
   try {
-    const res = await fetch("/api/demos/delete", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ names: [...state.selected] }),
-    });
-    if (!res.ok) throw new Error(String(res.status));
     /** @type {{ deleted: string[], failed: string[] }} */
-    const result = await res.json();
+    const result = await api("POST", "/api/demos/delete", { names: [...state.selected] });
     if (result.failed.length) {
       showStatus(`Could not delete ${result.failed.length} of the replays. Is Fortnite still using them?`);
     }
@@ -597,9 +603,12 @@ export function initDemoTools() {
     readFilters();
   });
   $("toggle-search").addEventListener("click", () => setSearch($("demos-search").hidden === true));
-  $("player-search").addEventListener("input", (ev) =>
-    setPlayerSearch(/** @type {HTMLInputElement} */ (ev.target).value)
-  );
+  $("player-search").addEventListener("input", (ev) => {
+    const value = /** @type {HTMLInputElement} */ (ev.target).value;
+    clearTimeout(searchTimer);
+    // The fuzzy scan walks every replay's lobby, so wait for a pause in typing.
+    searchTimer = setTimeout(() => setPlayerSearch(value), 150);
+  });
   $("player-search-clear").addEventListener("click", () => {
     /** @type {HTMLInputElement} */ ($("player-search")).value = "";
     setPlayerSearch("");

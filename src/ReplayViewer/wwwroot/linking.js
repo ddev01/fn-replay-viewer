@@ -3,7 +3,7 @@
 // /api/config said `linking: true`: the page then asks the C# loopback routes (which hold the
 // token) what F9 found per player and lets the owner correct it. The pure logic is in
 // linking-model.js. Nothing is cached: every open asks again.
-import { showStatus } from "./dom.js";
+import { api, showStatus } from "./dom.js";
 import { escapeHtml } from "./format.js";
 import {
   attemptText,
@@ -35,29 +35,6 @@ const BRAND_ICONS = /** @type {Record<string, string>} */ ({
 });
 const BROADCAST =
   '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="2"/><path d="M16.2 7.8a6 6 0 0 1 0 8.4M7.8 16.2a6 6 0 0 1 0-8.4M19 5a10 10 0 0 1 0 14M5 19A10 10 0 0 1 5 5"/></svg>';
-
-/**
- * @param {string} method
- * @param {string} path
- * @param {object} [body]
- * @returns {Promise<any>} the parsed JSON ({} for a 204)
- */
-async function api(method, path, body) {
-  let res;
-  try {
-    res = await fetch(path, {
-      method,
-      headers: body ? { "Content-Type": "application/json" } : undefined,
-      body: body ? JSON.stringify(body) : undefined,
-    });
-  } catch {
-    throw new Error("Could not reach Replay Viewer.");
-  }
-  /** @type {any} */
-  const data = res.status === 204 ? {} : await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.error || `Request failed (${res.status})`);
-  return data;
-}
 
 // Sidebar --------------------------------------------------------------------------------------
 
@@ -284,7 +261,7 @@ function renderLists() {
 /**
  * @param {RosterPlayer} player
  */
-export function openLinkDialog(player) {
+function openLinkDialog(player) {
   const el = ensureDialog();
   current = player;
   part("link-title").textContent = `Streamer links: ${player.name}`;

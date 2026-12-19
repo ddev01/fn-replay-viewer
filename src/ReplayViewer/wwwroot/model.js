@@ -99,7 +99,7 @@ export function sortTeams(teams, mode) {
  * @param {MatchDocument} match
  * @returns {MatchEvent[]}
  */
-export function youEvents(match) {
+function youEvents(match) {
   const you = youId(match);
   return match.events.filter((e) => idsEqual(e.actorId, you) || idsEqual(e.targetId, you));
 }

@@ -568,3 +568,151 @@ test("Hide bots is a remembered sidebar setting that governs the roster", async 
   await page.reload();
   await expect(bots().first()).toBeVisible();
 });
+
+test("with an account switched off and nothing else openable, the server is never asked to pick", async ({
+  page,
+}) => {
+  const alt = demos.map((demo) => ({ ...demo, accountId: "alt" }));
+  await page.route("**/api/demos", (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ demos: alt, backfill: false }),
+    })
+  );
+  await page.route("**/api/match", (route) => route.fulfill({ status: 404, body: "" }));
+  const asked = [];
+  await page.route("**/api/scrape", (route) => {
+    asked.push(route.request().postDataJSON().path);
+    return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(match) });
+  });
+  await page.addInitScript(() => localStorage.setItem("replayViewer.hiddenAccounts", '["alt"]'));
+  await page.goto("about:blank");
+  await page.goto("/");
+
+  await expect(page.locator("#empty")).toBeVisible();
+  await expect(page.locator("#empty-text")).toContainText("switched on");
+
+  await page.getByRole("button", { name: "Try again" }).click();
+  await expect(page.locator("#empty")).toBeVisible();
+
+  // Back to an entry with no ?replay= takes the same path.
+  await page.evaluate(() => globalThis.history.pushState(null, "", "/#later"));
+  await page.evaluate(() => globalThis.history.back());
+  await expect(page.locator("#empty")).toBeVisible();
+
+  expect(asked).toEqual([]);
+  await expect(page.locator("#roster .team")).toHaveCount(0);
+});
+
+test("the API being down at page load shows the empty state, and Try again recovers", async ({ page }) => {
+  let down = true;
+  await page.route("**/api/match", (route) =>
+    down
+      ? route.abort()
+      : route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(match) })
+  );
+  await page.goto("about:blank");
+  await page.goto("/");
+
+  await expect(page.locator("#empty")).toBeVisible();
+  await expect(page.locator("#empty-text")).toContainText("Could not reach Replay Viewer");
+
+  down = false;
+  await page.getByRole("button", { name: "Try again" }).click();
+  await expect(page.locator("#roster .team")).toHaveCount(2);
+});
+
+test("Enter on a player or squad keeps focus on that button after the roster redraws", async ({ page }) => {
+  const player = page.locator("#roster .pname").nth(1);
+  const name = await player.textContent();
+  await player.focus();
+  await page.keyboard.press("Enter");
+  await expect(page.locator('.tabs button[data-tab="team"]')).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator("#roster .pname").nth(1)).toBeFocused();
+  await expect(page.locator("#roster .pname").nth(1)).toHaveText(name ?? "");
+
+  await page.locator("#roster .squad-open").last().focus();
+  await page.keyboard.press("Enter");
+  await expect(page.locator("#roster .squad-open").last()).toBeFocused();
+});
+
+test("a delete that lands while the list is loading still drops the deleted rows", async ({ page }) => {
+  let deleted = false;
+  let hold = false;
+  /** @type {() => void} */
+  let release = () => {};
+  const held = new Promise((resolve) => {
+    release = () => resolve(undefined);
+  });
+  await page.route("**/api/demos", async (route) => {
+    const list = deleted ? [] : demos;
+    if (hold) {
+      hold = false;
+      await held;
+    }
+    return route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ demos: list, backfill: false }),
+    });
+  });
+  await page.route("**/api/demos/delete", (route) => {
+    deleted = true;
+    const { names } = route.request().postDataJSON();
+    return route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ deleted: names, failed: [] }),
+    });
+  });
+  await page.reload();
+  await expect(page.locator("#roster .team")).toHaveCount(2);
+
+  // Opening the panel starts a load; hold it so it answers with the list from before the delete.
+  hold = true;
+  await page.getByRole("button", { name: "Demos" }).click();
+  await page.getByRole("button", { name: "Select replays" }).click();
+  await page.getByLabel("Select all").check();
+  await page.getByRole("button", { name: "Delete", exact: true }).click();
+  const done = page.waitForResponse("**/api/demos/delete");
+  await page.getByRole("button", { name: "Yes, delete" }).click();
+  await done;
+  // Let the page handle the reply (and ask for the list) before the stale load answers.
+  await page.waitForTimeout(100);
+  release();
+
+  await expect(page.locator("#demos li")).toHaveCount(0);
+});
+
+test("two quick demo clicks open the last one", async ({ page }) => {
+  let first = true;
+  /** @type {() => void} */
+  let release = () => {};
+  const held = new Promise((resolve) => {
+    release = () => resolve(undefined);
+  });
+  await page.route("**/api/scrape", async (route) => {
+    const name = String(route.request().postDataJSON().path).split(/[\\/]/).pop();
+    if (first) {
+      first = false;
+      await held;
+    }
+    return route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ ...match, sourceFile: name }),
+    });
+  });
+  await expect(page.locator("#roster .team")).toHaveCount(2);
+
+  await page.getByRole("button", { name: "Demos" }).click();
+  await page.locator("#demos li").nth(0).click();
+  await page.getByRole("button", { name: "Demos" }).click();
+  await page.locator("#demos li").nth(1).click();
+  release();
+
+  await expect(page).toHaveURL(/[?&]replay=UnrealReplay_2026\.10\.30-19\.02\.11\.replay/);
+  await page.getByRole("button", { name: "Demos" }).click();
+  await expect(page.locator("#demos li").nth(1)).toHaveAttribute("aria-current", "true");
+});

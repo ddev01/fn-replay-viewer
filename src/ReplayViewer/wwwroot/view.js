@@ -52,12 +52,17 @@ function readView() {
   };
 }
 
-export function openTeamTimeline() {
+function openTeamTimeline() {
+  // render() rebuilds the roster in the same order, so the pressed button's twin sits at the same
+  // index; without this, keyboard focus falls back to the top of the page.
+  const buttons = () => [...$("roster").querySelectorAll("button")];
+  const pressed = buttons().indexOf(/** @type {HTMLButtonElement} */ (document.activeElement));
   state.tab = "team";
   tabButtons().forEach((b) => {
     setPressed(b, b.dataset.tab === "team");
   });
   render();
+  if (pressed >= 0) buttons()[pressed]?.focus({ preventScroll: true });
   requestAnimationFrame(() => {
     document.getElementById("timeline-section")?.scrollIntoView({
       behavior: scrollBehavior(),
