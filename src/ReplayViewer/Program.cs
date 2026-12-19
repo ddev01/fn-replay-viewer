@@ -30,7 +30,7 @@ internal static class Program
             // is worse than an old app running.
             if (HasSwitch(args, UpdateInstaller.RelaunchSwitch))
             {
-                Relaunch();
+                RelaunchOrRollBack();
             }
 
             return exitCode;
@@ -61,18 +61,37 @@ internal static class Program
         )
         {
             UpdateChecker.MarkApplied();
-            UpdateInstaller.Apply(pendingExe, installed);
-            FileLog.Info($"applying staged update {pendingVersion}");
-            return 0;
+            // A payload staged before a newer version was installed by hand would be a downgrade.
+            if (!AppVersion.IsNewer(pendingVersion, AppConfig.Version))
+            {
+                FileLog.Info($"dropping staged update {pendingVersion}: not newer than {AppConfig.Version}");
+            }
+            else
+            {
+                try
+                {
+                    UpdateInstaller.Apply(pendingExe, installed);
+                    FileLog.Info($"applying staged update {pendingVersion}");
+                    return 0;
+                }
+                catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException)
+                {
+                    // Start normally: the payload is cleared below and the next check stages it again.
+                    FileLog.Error($"could not start staged update {pendingVersion}", ex);
+                }
+            }
         }
 
-        // No ready marker here means any payload still in temp is a leftover of an update that
+        // No ready marker here means any payload still pending is a leftover of an update that
         // already applied (the app starts it from there); it is a full copy of the old version.
         // Nothing is staging yet, so this cannot delete a download in progress.
         if (!UpdateChecker.TryGetPending(out _, out _))
         {
             UpdateChecker.ClearPending();
         }
+
+        // Versions before the pending folder moved out of %TEMP% left their payload there.
+        UpdateChecker.ClearPending(Path.Combine(Path.GetTempPath(), "ReplayViewerPending"));
         AppPaths.Default.EnsureDirectories();
         ReplayFileAccess.SweepLegacyCopies(
             Path.Combine(Path.GetTempPath(), "ReplayViewer"),
@@ -93,7 +112,9 @@ internal static class Program
         {
             FileLog.Error("failed to bind loopback listener", ex);
             MessageBox.Show(
-                $"Could not listen on {AppPaths.ListenPrefix}\n{ex.Message}",
+                $"Could not listen on {AppPaths.ListenPrefix}\n{ex.Message}\n\n"
+                    + "Another app, or Replay Viewer running for another signed-in Windows user, "
+                    + "is probably using this port. Close it or sign that user out, then start Replay Viewer again.",
                 "Replay Viewer",
                 MessageBoxButtons.OK,
                 MessageBoxIcon.Error
@@ -102,6 +123,14 @@ internal static class Program
             return 1;
         }
 
+        // Bound and serving, so this version works: the previous one's backups can go. The exe's
+        // goes first because it is what the installer's rollback watch looks for.
+        try
+        {
+            File.Delete(installed + InstallPayload.BackupSuffix);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        InstallPayload.DeleteBackups(AppPaths.Default.RootDirectory, InstallLayout.PreservedDirectoryNames);
         scraper.StartBackfill();
         var tray = new TrayApp(host);
         Application.Run(tray);
@@ -135,11 +164,45 @@ internal static class Program
         }
     }
 
-    private static void Relaunch()
+    /// <summary>
+    /// Starts the installed exe and watches it for up to 10 s. Once bound to its port it deletes
+    /// the exe's ".old" backup; exiting while that backup is still there means the new version is
+    /// broken, so the previous version is put back and started instead.
+    /// </summary>
+    private static void RelaunchOrRollBack()
+    {
+        var paths = AppPaths.Default;
+        var exeBackup = paths.InstalledExePath + InstallPayload.BackupSuffix;
+        using var app = Relaunch();
+        var deadline = DateTime.UtcNow.AddSeconds(10);
+        while (app is not null && File.Exists(exeBackup) && DateTime.UtcNow < deadline)
+        {
+            if (!app.WaitForExit(250) || !File.Exists(exeBackup))
+            {
+                continue;
+            }
+
+            FileLog.Info($"new version exited with {app.ExitCode} before it started listening; rolling back");
+            try
+            {
+                InstallPayload.RestoreBackups(paths.RootDirectory, InstallLayout.PreservedDirectoryNames);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                FileLog.Error("rollback failed", ex);
+                return;
+            }
+
+            Relaunch()?.Dispose();
+            return;
+        }
+    }
+
+    private static System.Diagnostics.Process? Relaunch()
     {
         try
         {
-            System.Diagnostics.Process.Start(
+            return System.Diagnostics.Process.Start(
                 new System.Diagnostics.ProcessStartInfo(AppPaths.Default.InstalledExePath)
                 {
                     UseShellExecute = false,
@@ -149,6 +212,7 @@ internal static class Program
         catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException)
         {
             FileLog.Error("could not relaunch after install", ex);
+            return null;
         }
     }
 }

@@ -5,14 +5,16 @@ namespace ReplayViewer.Core;
 /// no longer contains. Preserved top-level directories hold user data and survive the sync.
 /// The replacement is all-or-nothing: every file is first copied next to its target as ".new",
 /// then swapped in with the old file kept as ".old"; if any step fails everything is put back,
-/// so a failed update cannot leave a mix of old and new files.
+/// so a failed update cannot leave a mix of old and new files. The ".old" backups (stale files
+/// too) outlive a successful sync: the new build deletes them once it is up, and until then
+/// <see cref="RestoreBackups"/> can put the previous version back.
 /// </summary>
 public static class InstallPayload
 {
     private const int CopyAttempts = 20;
     private static readonly TimeSpan CopyRetryDelay = TimeSpan.FromMilliseconds(500);
     private const string StagedSuffix = ".new";
-    private const string BackupSuffix = ".old";
+    public const string BackupSuffix = ".old";
 
     public static void Sync(
         string sourceDirectory,
@@ -88,12 +90,12 @@ public static class InstallPayload
                 continue;
             }
 
-            if (File.Exists(Path.Combine(sourceRoot, name)))
+            if (IsBackup(name) || File.Exists(Path.Combine(sourceRoot, name)))
             {
                 continue;
             }
 
-            TryDelete(file, log);
+            TryBackUp(file, log);
         }
     }
 
@@ -101,12 +103,13 @@ public static class InstallPayload
     {
         foreach (var file in Directory.EnumerateFiles(destDir).ToArray())
         {
-            if (File.Exists(Path.Combine(sourceDir, Path.GetFileName(file))))
+            var name = Path.GetFileName(file);
+            if (IsBackup(name) || File.Exists(Path.Combine(sourceDir, name)))
             {
                 continue;
             }
 
-            TryDelete(file, log);
+            TryBackUp(file, log);
         }
 
         foreach (var dir in Directory.EnumerateDirectories(destDir).ToArray())
@@ -127,11 +130,14 @@ public static class InstallPayload
         }
     }
 
-    private static void TryDelete(string path, Action<string>? log)
+    private static bool IsBackup(string name) => name.EndsWith(BackupSuffix, StringComparison.OrdinalIgnoreCase);
+
+    // A stale file is moved aside, not deleted, so a rollback can bring it back.
+    private static void TryBackUp(string path, Action<string>? log)
     {
         try
         {
-            File.Delete(path);
+            File.Move(path, path + BackupSuffix, overwrite: true);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -188,8 +194,37 @@ public static class InstallPayload
             DeleteQuietly(staged.Select(s => s.Temp));
             throw;
         }
+    }
 
-        DeleteQuietly(swapped.Where(s => s.Backup is not null).Select(s => s.Backup!));
+    /// <summary>
+    /// Puts every ".old" backup back over the file it replaced: the previous version returns.
+    /// shortcut: files the new version added are left in place, harmless to the old exe; remove
+    /// them here if a release ever ships a file the old version would trip over.
+    /// </summary>
+    public static void RestoreBackups(string destinationDirectory, IReadOnlyCollection<string> preservedDirectoryNames)
+    {
+        foreach (var backup in Backups(destinationDirectory, preservedDirectoryNames))
+        {
+            File.Move(backup, backup[..^BackupSuffix.Length], overwrite: true);
+        }
+    }
+
+    /// <summary>Drops the ".old" backups once the new version has proven it starts.</summary>
+    public static void DeleteBackups(string destinationDirectory, IReadOnlyCollection<string> preservedDirectoryNames) =>
+        DeleteQuietly(Backups(destinationDirectory, preservedDirectoryNames));
+
+    private static string[] Backups(string root, IReadOnlyCollection<string> preserved)
+    {
+        if (!Directory.Exists(root))
+        {
+            return [];
+        }
+
+        var skip = new HashSet<string>(preserved, StringComparer.OrdinalIgnoreCase);
+        return Directory
+            .EnumerateFiles(root, "*" + BackupSuffix, SearchOption.AllDirectories)
+            .Where(f => IsBackup(f) && !skip.Contains(Path.GetRelativePath(root, f).Split(Path.DirectorySeparatorChar)[0]))
+            .ToArray();
     }
 
     private static void Rollback(List<(string Dest, string? Backup)> swapped)

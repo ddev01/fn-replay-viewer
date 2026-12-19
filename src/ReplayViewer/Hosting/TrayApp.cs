@@ -23,6 +23,9 @@ internal sealed class TrayApp : ApplicationContext
     private bool _checking;
     private string? _notifiedVersion;
 
+    // The silent download: an apply waits for it rather than starting a second one into the same folder.
+    private Task? _staging;
+
     public TrayApp(ListenerHost host)
     {
         _host = host;
@@ -135,9 +138,9 @@ internal sealed class TrayApp : ApplicationContext
                     );
                 }
                 // Silent: fetch and verify it now so the next launch can apply it immediately.
-                if (!UpdateChecker.TryGetPending(out _, out _))
+                if (_staging is not { IsCompleted: false } && !UpdateChecker.TryGetPending(out _, out _))
                 {
-                    _ = StageAsync(_available);
+                    _staging = StageAsync(_available);
                 }
             }
         }
@@ -182,7 +185,13 @@ internal sealed class TrayApp : ApplicationContext
         _updateItem.Text = $"Updating to {update.Version}…";
         try
         {
-            // Reuse a payload that was already staged silently; otherwise fetch it now.
+            // Reuse a payload that was already staged silently; otherwise fetch it now. StageAsync
+            // logs its own failure and never throws, so a failed silent download is retried here.
+            if (_staging is not null)
+            {
+                await _staging;
+            }
+
             var exe = UpdateChecker.TryGetPending(out _, out var pending)
                 ? pending
                 : await UpdateChecker.StageAsync(update, CancellationToken.None);

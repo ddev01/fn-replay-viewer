@@ -24,8 +24,13 @@ internal static class UpdateChecker
     /// <summary>Set by the tray after a check so the web UI can show a banner.</summary>
     public static string? AvailableVersion { get; set; }
 
-    /// <summary>Where a verified update waits for the next launch (or an explicit apply).</summary>
-    public static string PendingRoot => Path.Combine(Path.GetTempPath(), "ReplayViewerPending");
+    /// <summary>
+    /// Where a verified update waits for the next launch (or an explicit apply). Not %TEMP%, where
+    /// disk cleanup can delete part of it, and beside the install rather than in it, because the
+    /// install sync removes anything the payload does not contain.
+    /// </summary>
+    public static string PendingRoot =>
+        Path.Combine(Path.GetDirectoryName(AppPaths.Default.RootDirectory)!, "ReplayViewerPending");
 
     /// <summary>Returns the newer release, or null when this build is current.</summary>
     public static async Task<Available?> CheckAsync(CancellationToken cancellationToken)
@@ -59,6 +64,13 @@ internal static class UpdateChecker
     internal static Available? ParseRelease(JsonElement root, string currentVersion)
     {
         var tag = root.TryGetProperty("tag_name", out var tagEl) ? tagEl.GetString() ?? "" : "";
+        if (!AppVersion.TryParse(tag, out _))
+        {
+            // Otherwise a mistyped release tag reads as "up to date" in the log.
+            FileLog.Info($"update check: release tag '{tag}' is not a version");
+            return null;
+        }
+
         if (!AppVersion.IsNewer(tag, currentVersion))
         {
             return null;
@@ -240,7 +252,13 @@ internal static class UpdateChecker
         {
             var versionFile = Path.Combine(root, VersionFileName);
             var exe = Path.Combine(root, AppPaths.ExeFileName);
-            if (!File.Exists(versionFile) || !File.Exists(exe))
+            // The install deletes installed files the payload lacks, so a payload missing its UI
+            // would leave the app without one.
+            if (
+                !File.Exists(versionFile)
+                || !File.Exists(exe)
+                || !File.Exists(Path.Combine(root, "wwwroot", "index.html"))
+            )
             {
                 return false;
             }

@@ -26,7 +26,7 @@ internal static class UpdateInstaller
             start.ArgumentList.Add(argument);
         }
 
-        Process.Start(start);
+        Process.Start(start)?.Dispose();
     }
 
     internal static string[] BuildArguments(int parentProcessId) =>

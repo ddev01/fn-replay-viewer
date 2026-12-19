@@ -49,10 +49,21 @@ public sealed class UpdatePendingTests : IDisposable
     }
 
     [Fact]
-    public void A_staged_payload_reports_its_version()
+    public void A_payload_missing_its_ui_is_not_pending()
     {
         Directory.CreateDirectory(_root);
         File.WriteAllText(Path.Combine(_root, "ReplayViewer.exe"), "exe");
+        File.WriteAllText(Path.Combine(_root, "version.txt"), "1.2.3");
+
+        Assert.False(UpdateChecker.TryGetPending(_root, out _, out _));
+    }
+
+    [Fact]
+    public void A_staged_payload_reports_its_version()
+    {
+        Directory.CreateDirectory(Path.Combine(_root, "wwwroot"));
+        File.WriteAllText(Path.Combine(_root, "ReplayViewer.exe"), "exe");
+        File.WriteAllText(Path.Combine(_root, "wwwroot", "index.html"), "page");
         File.WriteAllText(Path.Combine(_root, "version.txt"), "1.2.3\n");
 
         Assert.True(UpdateChecker.TryGetPending(_root, out var version, out var exe));

@@ -52,11 +52,12 @@ public sealed class InstallPayloadTests : IDisposable
         Write(Path.Combine(Destination, "keep.json"), "owner file");
 
         InstallPayload.Sync(Source, Destination, Preserved);
+        InstallPayload.DeleteBackups(Destination, Preserved);
 
         Assert.True(File.Exists(Path.Combine(Destination, "keep.json")));
 
         Assert.False(File.Exists(Path.Combine(Destination, "old.dll")));
-        Assert.False(Directory.Exists(Path.Combine(Destination, "wwwroot")));
+        Assert.Empty(Directory.EnumerateFiles(Path.Combine(Destination, "wwwroot")));
         Assert.True(File.Exists(Path.Combine(Destination, "unins000.dat")));
         Assert.True(File.Exists(Path.Combine(Destination, "logs", "replay-viewer.log")));
         Assert.True(File.Exists(Path.Combine(Destination, "skins", "hero.png")));
@@ -102,6 +103,9 @@ public sealed class InstallPayloadTests : IDisposable
         Write(Path.Combine(Destination, "wwwroot", "app.css"), "stale");
         Write(Path.Combine(Destination, "wwwroot", "icons", "old.svg"), "stale");
 
+        InstallPayload.Sync(Source, Destination, Preserved);
+        InstallPayload.DeleteBackups(Destination, Preserved);
+        // The emptied directory goes on the next sync, once its backups are gone.
         InstallPayload.Sync(Source, Destination, Preserved);
 
         Assert.False(Directory.Exists(Path.Combine(Destination, "wwwroot")));
@@ -177,15 +181,42 @@ public sealed class InstallPayloadTests : IDisposable
     }
 
     [Fact]
-    public void A_successful_sync_leaves_no_temp_or_backup_files()
+    public void A_successful_sync_keeps_backups_until_they_are_deleted()
     {
         Write(Path.Combine(Source, "a.txt"), "A2");
         Write(Path.Combine(Destination, "a.txt"), "A1");
+        Write(Path.Combine(Destination, "logs", "x.old"), "user data");
 
         InstallPayload.Sync(Source, Destination, Preserved);
 
         Assert.Equal("A2", Read(Path.Combine(Destination, "a.txt")));
+        Assert.Equal(["a.txt", "a.txt.old"], Directory.EnumerateFiles(Destination).Select(Path.GetFileName).Order());
+
+        InstallPayload.DeleteBackups(Destination, Preserved);
+
         Assert.Equal(["a.txt"], Directory.EnumerateFiles(Destination).Select(Path.GetFileName));
+        Assert.True(File.Exists(Path.Combine(Destination, "logs", "x.old")));
+    }
+
+    [Fact]
+    public void Restoring_backups_brings_the_previous_version_back()
+    {
+        Write(Path.Combine(Source, "ReplayViewer.exe"), "v2");
+        Write(Path.Combine(Source, "wwwroot", "index.html"), "new page");
+        Write(Path.Combine(Destination, "ReplayViewer.exe"), "v1");
+        Write(Path.Combine(Destination, "wwwroot", "index.html"), "old page");
+        Write(Path.Combine(Destination, "wwwroot", "gone.js"), "only in v1");
+        Write(Path.Combine(Destination, "logs", "keep.old"), "user data");
+
+        InstallPayload.Sync(Source, Destination, Preserved);
+        InstallPayload.RestoreBackups(Destination, Preserved);
+
+        Assert.Equal("v1", Read(Path.Combine(Destination, "ReplayViewer.exe")));
+        Assert.Equal("old page", Read(Path.Combine(Destination, "wwwroot", "index.html")));
+        Assert.Equal("only in v1", Read(Path.Combine(Destination, "wwwroot", "gone.js")));
+        Assert.Empty(Directory.EnumerateFiles(Destination, "*.old", SearchOption.TopDirectoryOnly));
+        Assert.Empty(Directory.EnumerateFiles(Path.Combine(Destination, "wwwroot"), "*.old"));
+        Assert.True(File.Exists(Path.Combine(Destination, "logs", "keep.old")));
     }
 
     [Fact]
