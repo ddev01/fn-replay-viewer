@@ -4,7 +4,7 @@ A local Windows tray app that reads Fortnite `.replay` files from your Demos fol
 the match: who was in it, which team placed where, and a timeline of every knock and elimination.
 
 It never talks to the internet except to check for its own updates, and it never writes to your
-Demos folder — replays are opened read-only and copied to temp before parsing.
+Demos folder — replays are opened read-only and parsed in place by a child process.
 
 ---
 
@@ -111,7 +111,9 @@ an unreadable replay fails in about two seconds instead of waiting out a timeout
 A stall or a timeout is remembered as a permanent failure for that exact file (size and write
 time) and the build that failed, so later opens are refused immediately (422) instead of parsing
 again. Any other failure (a locked file, a killed child) is not remembered: the foreground retries
-on the next click and backfill waits 30 minutes. Four replays from 13 Nov stall in both modes. The
+on the next click and backfill waits 30 minutes. Backfill takes a replay however recently it was
+written; one whose header says it is live, or that cannot be opened, is looked at again on the
+next pass. Four replays from 13 Nov stall in both modes. The
 child also exits as soon as the app does, so a force-closed app cannot leave a parser spinning.
 
 > `FortniteReplayReader` has no cancellation token, which is why the parse runs out of process:
@@ -243,6 +245,9 @@ to ~6 KB.
 - Survives app updates that do not touch parsing: `cache/` and `cache-index/` are preserved by the installer sync
 - The index remembers each entry's key, so a match stays openable after Fortnite deletes the
   `.replay` file
+- The cached `recordedAt` is the server's match start (in Creative, the local recording time
+  labelled UTC). The API serves the file's last write minus the length instead, unless the two
+  are a day or more apart (`MatchScraper.RecordingStart`)
 
 The cache is disposable: if it is lost, a cold start simply re-parses.
 
@@ -255,18 +260,25 @@ The cache is disposable: if it is lost, a cold start simply re-parses.
    and a balloon tip appears.
 3. **Stage, silently.** The `.zip` asset and its detached `.sig` are downloaded, the signature is
    verified against a key embedded in the app, the GitHub digest is checked too, and the payload is
-   extracted to `%TEMP%\ReplayViewerPending`. Nothing is installed and nothing restarts.
+   extracted to `%LOCALAPPDATA%\ReplayViewerPending` (beside the install, not in `%TEMP%` where disk
+   cleanup could take part of it). It only counts as ready once the exe, `version.txt` and
+   `wwwroot/index.html` are all there. Nothing is installed and nothing restarts. Versions up to
+   1.0.12 staged in `%TEMP%`; startup clears that leftover.
 4. **Apply on the next launch.** `Program.Main` sees the staged payload and starts it as
    `ReplayViewer.exe --install --relaunch --wait-pid <pid>`. The payload waits for the running app
    to exit, installs, and relaunches the installed exe. Updating therefore never interrupts a
-   session.
+   session. A staged version that is not newer than the running one is dropped, not installed.
 5. **Apply now** from the web banner (`POST /api/update/apply`) or the tray menu, which starts the
    same payload immediately.
 
 The install is all-or-nothing (`InstallPayload.Sync`): every file is copied next to its target as
 `.new`, then swapped in with the old file kept as `.old`. If any step fails, everything is put
 back, and the installed app is relaunched either way, so a failed update leaves the old version
-running. The next update check stages and retries it. The Inno Setup installer runs the same
+running. The next update check stages and retries it.
+
+The `.old` files outlive the swap. The relaunched app deletes them once it has bound its port; the
+`--relaunch` process watches for up to 10 s, and if the new app exits while `ReplayViewer.exe.old`
+is still there, it restores every backup and starts the previous version. The Inno Setup installer runs the same
 `--install` without `--relaunch`.
 
 ### Signature
@@ -360,7 +372,12 @@ longer parses. Re-measure before relying on them.
 | Idle in the tray | **0.008 %** (0 ms per minute) | **83 MB** working set, ~13 MB private |
 | Cached replay open | ~0 ms | — |
 | Cold parse | ~1.2 cores for 0.5-2.5 s | peak ~395 MB, back to ~92 MB afterwards |
-| After a parse | 0.000 % | heap trimmed: `GC.Collect` + LOH compaction |
+| After a parse | 0.000 % | the parse ran in a child process that has exited |
+
+Re-measured 19 Dec 2026 on 1.0.12-dev: 0 ms CPU across two idle minutes, ~73 MB working set,
+~25-31 MB private, 14-15 threads, no child processes. Cached match open 5 ms, `/api/demos` 15 ms.
+ReadyToRun was tried and dropped: parse child startup did not improve and a real parse got slower
+(1.5 s → 1.7 s) for +13 MB.
 
 No disk writes, no network and no thread activity while idle; the only scheduled work is the
 6-hour update check. Linking (when configured) only talks to its server when the owner opens a replay or the sidebar.
