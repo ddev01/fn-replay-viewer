@@ -8,9 +8,6 @@ internal sealed class MatchScraper : IMatchScraper
     // again: a fresh replay is skipped, and only new replays are parsed.
     private const int BackfillTake = 200;
 
-    // Long enough for the game to finish writing and unlock the file after a match.
-    private static readonly TimeSpan RecentWrite = TimeSpan.FromMinutes(10);
-
     // A replay that stops moving through its data chunks means a stuck parser: the child notices
     // that in about two seconds. This is only the backstop for a child that wedges some other way.
     private static readonly TimeSpan ParseTimeout = TimeSpan.FromSeconds(60);
@@ -90,7 +87,11 @@ internal sealed class MatchScraper : IMatchScraper
                     new DateTimeOffset(entry.LastWriteTicks, TimeSpan.Zero),
                     entry.MapName,
                     entry.Playlist,
-                    entry.RecordedAt,
+                    RecordingStart(
+                        entry.RecordedAt,
+                        new DateTimeOffset(entry.LastWriteTicks, TimeSpan.Zero),
+                        entry.DurationSeconds
+                    ),
                     entry.DurationSeconds,
                     entry.Placement,
                     entry.Elims,
@@ -154,7 +155,12 @@ internal sealed class MatchScraper : IMatchScraper
         if (!string.IsNullOrWhiteSpace(replayPath) && TryCachedOnly(replayPath, out var cachedOnly))
         {
             StartBackfill();
-            return new ScrapeResult(cachedOnly!, Cached: true);
+            var name = Path.GetFileName(replayPath);
+            var written = _index.All()
+                .Where(entry => string.Equals(entry.Name, name, StringComparison.OrdinalIgnoreCase))
+                .Select(entry => (DateTimeOffset?)new DateTimeOffset(entry.LastWriteTicks, TimeSpan.Zero))
+                .FirstOrDefault();
+            return new ScrapeResult(WithRecordingStart(cachedOnly!, written), Cached: true);
         }
 
         var path = Resolve(replayPath);
@@ -186,7 +192,7 @@ internal sealed class MatchScraper : IMatchScraper
             // Opening a cached match is still a user action: catch up any games played since
             // the last backfill.
             StartBackfill();
-            return new ScrapeResult(cached, Cached: true);
+            return new ScrapeResult(WithRecordingStart(cached, replay.LastWriteUtc), Cached: true);
         }
 
         // A replay the parser stalls on cannot be read by any mode, so refuse it instead of
@@ -211,7 +217,34 @@ internal sealed class MatchScraper : IMatchScraper
 
         SaveIfUnchanged(replay, cacheKey, parsed);
         StartBackfill();
-        return new ScrapeResult(parsed, Cached: false);
+        return new ScrapeResult(WithRecordingStart(parsed, replay.LastWriteUtc), Cached: false);
+    }
+
+    private static MatchDocument WithRecordingStart(MatchDocument match, DateTimeOffset? written) =>
+        written is { } at
+            ? match with { RecordedAt = RecordingStart(match.RecordedAt, at, match.DurationSeconds) }
+            : match;
+
+    /// <summary>
+    /// The parser's time is when the server's match began (minutes early for a match joined in
+    /// progress) or, in Creative, a local time labelled UTC. The last write minus the length is
+    /// when this recording began. The stored value stays as parsed, so entries already cached are
+    /// corrected too.
+    /// </summary>
+    private static DateTimeOffset? RecordingStart(
+        DateTimeOffset? parsedStart,
+        DateTimeOffset written,
+        double? durationSeconds
+    )
+    {
+        if (parsedStart is not { } start || durationSeconds is not > 0)
+        {
+            return parsedStart;
+        }
+
+        // A last write a day or more away says nothing about the recording (a downloaded file).
+        var recording = written.AddSeconds(-durationSeconds.Value);
+        return (recording - start).Duration() < TimeSpan.FromDays(1) ? recording : start;
     }
 
     public void StartBackfill()
@@ -276,19 +309,20 @@ internal sealed class MatchScraper : IMatchScraper
                     continue;
                 }
 
-                // A replay the game is still recording is locked: reading its header can block
-                // on the locked range and never return. Leave recent writes for a later pass.
-                if (DateTimeOffset.UtcNow - replay.LastWriteUtc < RecentWrite)
-                {
-                    continue;
-                }
-
                 if (replay.Length < 1024)
                 {
                     continue;
                 }
 
-                if (ReplayHeader.TryInspect(replay.Path, out var header) && header.IsLive)
+                // Still being recorded or locked by the game: look again on the next pass.
+                try
+                {
+                    if (ReplayHeader.TryInspect(replay.Path, out var header) && header.IsLive)
+                    {
+                        continue;
+                    }
+                }
+                catch (IOException)
                 {
                     continue;
                 }
@@ -473,7 +507,7 @@ internal sealed class MatchScraper : IMatchScraper
             Cached = true,
             MapName = entry.MapName,
             Playlist = entry.Playlist,
-            RecordedAt = entry.RecordedAt,
+            RecordedAt = RecordingStart(entry.RecordedAt, replay.LastWriteUtc, entry.DurationSeconds),
             DurationSeconds = entry.DurationSeconds,
             Placement = entry.Placement,
             Elims = entry.Elims,

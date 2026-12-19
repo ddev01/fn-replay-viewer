@@ -98,7 +98,7 @@ public sealed class MatchScraperTests : IDisposable
     [Fact]
     public async Task Backfill_does_not_brand_a_replay_broken_after_a_transient_failure()
     {
-        WriteReplay("busy.replay", old: true);
+        WriteReplay("busy.replay");
         _parse = () => throw new IOException("sharing violation");
         var scraper = NewScraper();
 
@@ -111,15 +111,57 @@ public sealed class MatchScraperTests : IDisposable
     }
 
     [Fact]
+    public async Task Backfill_takes_a_just_written_replay_as_soon_as_it_is_unlocked()
+    {
+        var path = WriteReplay("fresh.replay");
+        var scraper = NewScraper();
+
+        using (new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+        {
+            await RunBackfillAsync(scraper);
+        }
+
+        Assert.Equal(0, _parses);
+        await RunBackfillAsync(scraper);
+        Assert.Equal(1, _parses);
+    }
+
+    [Fact]
     public async Task Backfill_marks_a_replay_broken_after_a_timeout()
     {
-        WriteReplay("slow.replay", old: true);
+        WriteReplay("slow.replay");
         _parse = () => throw new TimeoutException("slow");
         var scraper = NewScraper();
 
         await RunBackfillAsync(scraper);
 
         Assert.Contains(scraper.ListDemos(), d => d.Unreadable);
+    }
+
+    [Theory]
+    [InlineData(420, 420)] // joined seven minutes into the match: show when the recording began
+    [InlineData(-3600, -3600)] // Creative: the parsed time is an hour late
+    [InlineData(172800, 0)] // a downloaded file's last write is not the end of the recording
+    public async Task The_start_shown_is_when_the_recording_began(int joinedAfter, int expected)
+    {
+        var path = WriteReplay("late.replay");
+        var matchStart = new DateTimeOffset(File.GetLastWriteTimeUtc(path), TimeSpan.Zero)
+            .AddSeconds(-(joinedAfter + 450));
+        _parse = () => Task.FromResult(Match() with { RecordedAt = matchStart, DurationSeconds = 450 });
+        var scraper = NewScraper();
+        var shown = matchStart.AddSeconds(expected);
+
+        var parsed = await scraper.ScrapeAsync(path, TestContext.Current.CancellationToken);
+        var cached = await scraper.ScrapeAsync(path, TestContext.Current.CancellationToken);
+        var listed = Assert.Single(scraper.ListDemos()).RecordedAt;
+        File.Delete(path);
+        var deleted = await scraper.ScrapeAsync(path, TestContext.Current.CancellationToken);
+
+        Assert.Equal(shown, parsed.Match.RecordedAt);
+        Assert.Equal(shown, cached.Match.RecordedAt);
+        Assert.Equal(shown, listed);
+        Assert.Equal(shown, deleted.Match.RecordedAt);
+        Assert.Equal(shown, Assert.Single(scraper.ListDemos()).RecordedAt);
     }
 
     [Fact]
@@ -158,12 +200,10 @@ public sealed class MatchScraperTests : IDisposable
             }
         );
 
-    private string WriteReplay(string name, bool old = false)
+    private string WriteReplay(string name)
     {
         var path = Path.Combine(_demos, name);
         File.WriteAllBytes(path, new byte[2048]);
-        // Backfill leaves anything written in the last ten minutes alone.
-        File.SetLastWriteTimeUtc(path, old ? DateTime.UtcNow.AddHours(-2) : DateTime.UtcNow.AddMinutes(-30));
         return path;
     }
 
