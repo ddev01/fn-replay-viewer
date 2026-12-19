@@ -85,7 +85,7 @@ public sealed class MatchCacheIndex
             var you = match.Teams.SelectMany(t => t.Players).FirstOrDefault(p => p.IsYou);
             var players = match.Teams.Sum(t => t.Players.Count);
             var account = AccountOf(match);
-            Entries[replay.Name] = new CachedMatch(
+            var entry = new CachedMatch(
                 replay.Name,
                 replay.Length,
                 replay.LastWriteUtc.UtcTicks,
@@ -104,9 +104,21 @@ public sealed class MatchCacheIndex
                 AccountName: account.Name,
                 Players: PlayersOf(match)
             );
+            // Every cached open saves; rewriting the whole index for an unchanged entry is waste.
+            if (Entries.TryGetValue(replay.Name, out var old) && SameEntry(old, entry))
+            {
+                return;
+            }
+
+            Entries[replay.Name] = entry;
             WriteIndex();
         }
     }
+
+    // Record equality compares the player list by reference, so it is compared by content here.
+    private static bool SameEntry(CachedMatch a, CachedMatch b) =>
+        a with { Players = null } == b with { Players = null }
+        && (a.Players ?? []).SequenceEqual(b.Players ?? []);
 
     /// <summary>
     /// Who the sidebar's player search looks through: every named player but the recorder and bots.
@@ -265,7 +277,9 @@ public sealed class MatchCacheIndex
                 loaded = [];
             }
 
+            // A hand-edited or damaged index can hold null entries or nameless ones: skip them.
             _entries = loaded
+                .Where(e => !string.IsNullOrEmpty(e?.Name))
                 .GroupBy(e => e.Name, StringComparer.OrdinalIgnoreCase)
                 .ToDictionary(g => g.Key, g => g.Last(), StringComparer.OrdinalIgnoreCase);
             return _entries;

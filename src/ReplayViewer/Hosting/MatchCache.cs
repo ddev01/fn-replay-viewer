@@ -79,9 +79,10 @@ internal static class MatchCache
             match = JsonSerializer.Deserialize<MatchDocument>(brotli, HttpJson.Options);
             return match is not null;
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException)
         {
-            // A half-written or corrupt entry is a miss, not a failure.
+            // A half-written or corrupt entry is a miss, not a failure. Brotli reports damaged
+            // data as InvalidOperationException.
             return false;
         }
     }

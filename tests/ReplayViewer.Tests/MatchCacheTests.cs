@@ -91,6 +91,23 @@ public sealed class MatchCacheTests : IDisposable
     }
 
     [Fact]
+    public void A_damaged_compressed_entry_is_a_miss_rather_than_a_throw()
+    {
+        MatchCache.Write(_root, "cut", Sample());
+        var path = Path.Combine(_root, "cut.json.br");
+        var bytes = File.ReadAllBytes(path);
+        for (var i = 4; i < bytes.Length; i++)
+        {
+            bytes[i] ^= 0x5A;
+        }
+
+        File.WriteAllBytes(path, bytes);
+
+        Assert.False(MatchCache.TryRead(_root, "cut", out var match));
+        Assert.Null(match);
+    }
+
+    [Fact]
     public void The_key_changes_when_the_replay_file_changes()
     {
         var replay = Path.Combine(_root, "demo.replay");

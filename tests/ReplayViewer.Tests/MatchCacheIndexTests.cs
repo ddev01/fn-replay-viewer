@@ -117,6 +117,31 @@ public sealed class MatchCacheIndexTests : IDisposable
         Assert.True(index.Get(replay, "key1")?.Failed);
     }
 
+    [Fact]
+    public void Saving_an_unchanged_entry_does_not_rewrite_the_index()
+    {
+        var replay = Replay();
+        var index = new MatchCacheIndex(_directory);
+        index.Save(replay, "key1", Match());
+        var file = Path.Combine(_directory, "index.json");
+        File.Delete(file);
+
+        index.Save(replay, "key1", Match());
+
+        Assert.False(File.Exists(file));
+    }
+
+    [Fact]
+    public void Null_and_nameless_entries_in_the_file_are_skipped()
+    {
+        Directory.CreateDirectory(_directory);
+        File.WriteAllText(Path.Combine(_directory, "index.json"), """[null, {}, {"name":"a.replay","length":1}]""");
+
+        var index = new MatchCacheIndex(_directory);
+
+        Assert.Equal(["a.replay"], index.All().Select(e => e.Name));
+    }
+
     public void Dispose()
     {
         if (Directory.Exists(_directory))
