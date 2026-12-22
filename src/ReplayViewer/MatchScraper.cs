@@ -4,8 +4,8 @@ namespace ReplayViewer;
 
 internal sealed class MatchScraper : IMatchScraper
 {
-    // MatchCache keeps 200 entries, so parsing that many fills the sidebar once and then never
-    // again: a fresh replay is skipped, and only new replays are parsed.
+    // Well under what MatchCache keeps, so a pass never evicts what it just parsed: a fresh replay
+    // is skipped, and only new replays are parsed.
     private const int BackfillTake = 200;
 
     // A replay that stops moving through its data chunks means a stuck parser: the child notices
@@ -85,7 +85,7 @@ internal sealed class MatchScraper : IMatchScraper
                     Path.Combine(_demos, entry.Name),
                     entry.Length,
                     new DateTimeOffset(entry.LastWriteTicks, TimeSpan.Zero),
-                    entry.MapName,
+                    MapNames.ForPlaylist(entry.Playlist) ?? entry.MapName,
                     entry.Playlist,
                     RecordingStart(
                         entry.RecordedAt,
@@ -106,6 +106,52 @@ internal sealed class MatchScraper : IMatchScraper
 
         return replays.OrderByDescending(replay => replay.LastWriteUtc).ToArray();
     }
+
+    /// <summary>
+    /// Every saved non-Creative match for the statistics page, read one at a time as the response is
+    /// written. Events are cut to the recorder's own plus the last one, which marks the end of the
+    /// recording; the page does all the counting.
+    /// </summary>
+    public IEnumerable<MatchDocument> StatsMatches()
+    {
+        // A copied or renamed replay is a second entry for the same game: the newest one counts.
+        var seen = new HashSet<(string Session, string? You)>();
+        foreach (var entry in _index.All().OrderByDescending(entry => entry.LastWriteTicks))
+        {
+            // A Creative match may carry no playlist, so the map name decides.
+            if (
+                entry.Failed
+                || entry.CacheKey is null
+                || entry.MapName == "Creative"
+                || !MatchCache.TryRead(_cacheRoot, entry.CacheKey, out var match)
+                || match is null
+                || match.Playlist is null
+                || match.MapName == "Creative"
+            )
+            {
+                continue;
+            }
+
+            var you = match.Teams.SelectMany(t => t.Players).FirstOrDefault(p => p.IsYou)?.EpicId;
+            if (!string.IsNullOrEmpty(match.GameSessionId) && !seen.Add((match.GameSessionId, you)))
+            {
+                continue;
+            }
+
+            var last = match.Events.Count > 0 ? match.Events.MaxBy(e => e.TimeSeconds) : null;
+            yield return WithRecordingStart(match, new DateTimeOffset(entry.LastWriteTicks, TimeSpan.Zero)) with
+            {
+                SourceFile = entry.Name,
+                MapName = MapNames.ForPlaylist(match.Playlist) ?? match.MapName,
+                Events = match.Events
+                    .Where(e => ReferenceEquals(e, last) || IsSameId(e.ActorId, you) || IsSameId(e.TargetId, you))
+                    .ToArray(),
+            };
+        }
+    }
+
+    private static bool IsSameId(string? id, string? you) =>
+        you is not null && string.Equals(id, you, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
     /// Deletes the replay file from the Demos folder and its cached match. This is the only place
@@ -505,7 +551,7 @@ internal sealed class MatchScraper : IMatchScraper
         return replay with
         {
             Cached = true,
-            MapName = entry.MapName,
+            MapName = MapNames.ForPlaylist(entry.Playlist) ?? entry.MapName,
             Playlist = entry.Playlist,
             RecordedAt = RecordingStart(entry.RecordedAt, replay.LastWriteUtc, entry.DurationSeconds),
             DurationSeconds = entry.DurationSeconds,

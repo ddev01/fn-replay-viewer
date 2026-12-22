@@ -61,6 +61,54 @@ public sealed class MatchScraperTests : IDisposable
     }
 
     [Fact]
+    public async Task Statistics_get_saved_matches_without_creative_and_only_your_events()
+    {
+        var scraper = NewScraper();
+        MatchEvent Finish(double at, string actor, string target) =>
+            new(at, EventKind.Finish, actor, actor, target, target, null, null, null, null, null);
+        var you = new RosterPlayer("you", "You", null, 1, true, false, false, false, FillStatus.None);
+        var match = Match() with
+        {
+            Playlist = "Playlist_Habanero_NoBuild_OmegaEntrust_Duos",
+            Teams = [new TeamRoster(1, 1, [you])],
+            Events = [Finish(10, "YOU", "a"), Finish(20, "a", "b"), Finish(30, "b", "you"), Finish(40, "c", "d")],
+        };
+        _parse = () => Task.FromResult(match);
+        var gone = WriteReplay("reload.replay");
+        await RunBackfillAsync(scraper);
+        _parse = () => Task.FromResult(match with { MapName = "Creative" });
+        WriteReplay("creative.replay");
+        await RunBackfillAsync(scraper);
+
+        // Fortnite dropping the file keeps the match; deleting it in the app removes it.
+        File.Delete(gone);
+        var only = Assert.Single(scraper.StatsMatches());
+        scraper.DeleteDemos(["reload.replay"]);
+
+        Assert.Equal("reload.replay", only.SourceFile);
+        Assert.Equal("Reload - Doomsday", only.MapName);
+        Assert.Equal([10, 30, 40], only.Events.Select(e => e.TimeSeconds));
+        Assert.Empty(scraper.StatsMatches());
+    }
+
+    [Theory]
+    [InlineData("session", "session", 1)]
+    [InlineData("session", "other", 2)]
+    [InlineData(null, null, 2)] // nothing says these are the same game
+    public async Task A_copied_replay_counts_once_in_the_statistics(string? first, string? second, int expected)
+    {
+        var scraper = NewScraper();
+        foreach (var (name, session) in new[] { ("a.replay", first), ("a - Copy.replay", second) })
+        {
+            _parse = () => Task.FromResult(Match() with { Playlist = "Playlist_NoBuildBR_Duo", GameSessionId = session });
+            WriteReplay(name);
+            await RunBackfillAsync(scraper);
+        }
+
+        Assert.Equal(expected, scraper.StatsMatches().Count());
+    }
+
+    [Fact]
     public async Task A_replay_the_parser_stalls_on_is_refused_without_parsing_again()
     {
         var path = WriteReplay("stall.replay");

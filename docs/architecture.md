@@ -175,6 +175,7 @@ refuses cross-site browser requests (403).
 | GET | `/api/config` | `{ nameFnPublicUrl, version, dev, linking }` — drives the NameFN button and, when `linking` is true, the linking UI |
 | GET, POST, DELETE | `/api/linking/*` | Owner-only streamer linking, only when `linking.json` is valid (else 404): `lookups`, `replay`, `links` (POST and DELETE), `rejections`. Each forwards to the matching `/api/viewer/*` endpoint of the configured server with `X-Viewer-Token`; the browser never sees the token. Upstream failures come back as `{ error }`. |
 | GET | `/api/demos` | `{ demos, backfill }`: every replay in the Demos folder, plus cached matches whose file is gone: name, path, size, last write, cached metadata |
+| GET | `/api/stats/matches` | Every saved non-Creative match for the statistics page, with only the recorder's own events plus the last one |
 | POST | `/api/scrape` | Body `{ "path": "..." }` (or `{}` for the newest). Returns the match. |
 | GET | `/api/match` | The last match served by this process, or 404 |
 | GET | `/api/match.json` | Same, as a download (`Content-Disposition: attachment`) |
@@ -222,6 +223,10 @@ no bundler and no build step, so what you edit is what ships.
   player state, so the app resolves that reference itself (see 3.4), for Creative matches too.
 - **Creative matches** carry no playlist or map data; the replay header says a match is Creative,
   so the sidebar and summary show "Creative" as the map.
+- **Statistics** (chart button, right of the toolbar) replaces the match while open. `stats-model.js` counts
+  everything in the browser, only while the page is open, and nothing is stored: deleting a replay
+  removes it from the numbers. It follows the sidebar's account switches. `MatchDocument.teamSize` is
+  the number of teams and event times are server time, so neither is used directly.
 - **Tabs**: You (your events), Team (the selected squad), Game (every knock/finish).
   An empty list explains itself rather than showing a blank panel.
 - **Sort** orders the roster client-side. **Hide bots** (gear icon in the sidebar, remembered) hides bots in the roster and the timeline. The match stats sit below the timeline.
@@ -239,7 +244,7 @@ to ~6 KB.
 
 - Location: `%LocalAppData%\ReplayViewer\cache\<key>.json.br`
 - Key: SHA-256 of `format version | parser version | full path | size | last-write ticks`. `FormatVersion` in `MatchCache.cs` is bumped by hand when parsing, match assembly or the `MatchDocument` shape changes; an ordinary release leaves it alone so the cache survives the update.
-- 200 entries max, oldest pruned on write
+- 1000 entries max (about 5 MB), oldest pruned on write
 - Any failure (missing, corrupt, locked) is a **miss**, never an error
 - Invalidated automatically when the file changes or the parsing code or parser package changes
 - Survives app updates that do not touch parsing: `cache/` and `cache-index/` are preserved by the installer sync
@@ -388,8 +393,8 @@ No disk writes, no network and no thread activity while idle; the only scheduled
 
 | Suite | Count | Notes |
 |---|---|---|
-| `ReplayViewer.Tests` | 191 | Core logic, routes (real `HttpListener` on a free port), cache, updater parsing, installer payload sync |
-| `tests/ui` (Playwright) | 10 | Rendering, icon masking under the real CSP, empty states, no serious axe violations |
+| `ReplayViewer.Tests` | 348 | Core logic, routes (real `HttpListener` on a free port), cache, updater parsing, installer payload sync |
+| `tests/ui` (Playwright) | 61 | Rendering, icon masking under the real CSP, empty states, no serious axe violations |
 
 Coverage gate: 63 % line / 61 % branch, measured in CI. Core alone sits at ~96 %; the tray,
 installer and startup code is deliberately untested because exercising it means mutating the Task
@@ -404,7 +409,7 @@ Two tests need a real replay in the Demos folder and skip on CI.
 - **Unsigned.** SmartScreen warns on first install; that is expected.
 - **A replay the parser stalls on cannot be opened.** It is killed after about 2 s without
   parser progress (60 s at most) and refused after that; four replays from 13 Nov behave this way.
-- **No history.** One match in memory at a time; the cache is per-replay, not a database.
+- **History is the cache.** Statistics cover the last 1000 saved matches; there is no database.
 - **Fortnite format drift** is inherited from `FortniteReplayReader`; a game update can break
   parsing until that package updates.
 - **Auto-update requires a click.** By design.

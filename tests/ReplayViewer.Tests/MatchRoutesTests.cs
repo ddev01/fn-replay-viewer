@@ -391,6 +391,8 @@ public sealed class MatchRoutesTests : IAsyncLifetime
 
         public IReadOnlyList<DemoListItem> ListDemos() => [];
 
+        public IEnumerable<MatchDocument> StatsMatches() => [Match];
+
         public void StartBackfill() { }
 
         public IReadOnlyList<string>? Deleted { get; private set; }

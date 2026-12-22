@@ -149,6 +149,8 @@ public interface IMatchScraper
 
     IReadOnlyList<DemoListItem> ListDemos();
 
+    IEnumerable<MatchDocument> StatsMatches();
+
     DeleteResult DeleteDemos(IReadOnlyList<string> names);
 
     Task<ScrapeResult> ScrapeAsync(string? replayPath, CancellationToken cancellationToken);

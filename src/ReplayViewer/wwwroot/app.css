@@ -514,6 +514,52 @@ main { padding: 20px 24px 64px; max-width: 1400px; margin: 0 auto; }
 }
 .sort { display: flex; align-items: center; gap: 6px; }
 .sort-icon { width: 18px; height: 18px; fill: none; stroke: var(--muted); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+#toggle-stats { margin-left: auto; }
+#toggle-stats[aria-expanded="true"] { border-color: var(--accent); }
+/* The statistics page replaces the match page; hiding it from here leaves its own state alone. */
+main:has(> #stats:not([hidden])) > :is(#empty, #roster, #timeline-section, #summary),
+.toolbar:has(+ #stats:not([hidden])) .sort { display: none; }
+.stats:focus { outline: none; }
+.stats-head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 20px; margin-bottom: 14px; }
+.stats-head h2 { font-size: 1.05rem; }
+.stats-message { margin: 0 0 12px; color: var(--muted); }
+.stats-message:empty { display: none; }
+.stats h3 { margin: 26px 0 10px; font-size: 0.95rem; }
+.stats-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(320px, 100%), 1fr));
+  gap: 14px;
+  align-items: start;
+}
+/* The four player lists fit side by side on a wide page. */
+#stats-body > section:first-of-type > .stats-grid { grid-template-columns: repeat(auto-fill, minmax(min(280px, 100%), 1fr)); }
+.stats-card {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 10px 12px;
+}
+.stats-tiles { display: flex; flex-wrap: wrap; gap: 14px; margin: 0; }
+.stats-tiles + .stats-grid { margin-top: 14px; }
+.stats-tiles > div { flex: 0 1 auto; min-width: 140px; }
+.stats-tiles dt { color: var(--muted); font-size: 12px; }
+.stats-tiles dd { margin: 0; font-size: 1.3rem; font-weight: 650; font-variant-numeric: tabular-nums; }
+.stats-tiles dd.note { color: var(--muted); font-size: 12px; font-weight: 400; }
+.stats-card table { width: 100%; border-spacing: 0; font-size: 13px; font-variant-numeric: tabular-nums; }
+.stats-card caption { padding-bottom: 6px; font-weight: 600; text-align: left; }
+.stats-card :is(th, td) { padding: 3px 0 3px 12px; font-weight: 400; text-align: right; white-space: nowrap; }
+.stats-card thead th { color: var(--muted); font-size: 12px; }
+.stats-card tr > :first-child {
+  width: 100%;
+  padding-left: 0;
+  overflow-wrap: anywhere;
+  text-align: left;
+  white-space: normal;
+}
+.stats-card td.none { color: var(--muted); }
+.stats-card abbr { text-underline-offset: 3px; }
+.stats-rate svg { vertical-align: middle; width: 48px; height: 6px; border-radius: 3px; background: var(--line); fill: var(--accent); }
+.stats-rate span { display: inline-block; min-width: 5ch; }
 .roster {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));

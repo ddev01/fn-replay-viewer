@@ -18,6 +18,7 @@ import { idsEqual } from "./format.js";
 import { closeLinkDialog, loadReplayLinks, renderLinkInfo } from "./linking.js";
 import { render, renderTimeline } from "./view.js";
 import { saveHideBots, state } from "./state.js";
+import { initStats, refreshStats, setStatsOpen } from "./stats.js";
 
 const REPLAY_PARAM = "replay";
 
@@ -177,7 +178,16 @@ async function loadUpdateBanner() {
   }
 }
 
-onOpenDemo((demo) => scrape(demo.path, demo.name, true));
+onOpenDemo((demo) => {
+  setStatsOpen(false);
+  scrape(demo.path, demo.name, true);
+});
+
+/** Closed without opening a replay: an open statistics page may now be out of date. */
+function closeDemos() {
+  setDemosOpen(false);
+  refreshStats();
+}
 
 $("update-apply").addEventListener("click", async () => {
   const button = /** @type {HTMLButtonElement} */ ($("update-apply"));
@@ -213,10 +223,11 @@ $("sort-kills").addEventListener("click", () => {
   render();
 });
 $("toggle-demos").addEventListener("click", () => setDemosOpen(!state.demosOpen));
-$("close-demos").addEventListener("click", () => setDemosOpen(false));
-$("demos-backdrop").addEventListener("click", () => setDemosOpen(false));
+$("close-demos").addEventListener("click", closeDemos);
+$("demos-backdrop").addEventListener("click", closeDemos);
 $("demos-panel").addEventListener("scroll", pageInDemos);
 initDemoTools();
+initStats();
 ["only-you", "flt-kills", "flt-knocks", "flt-deaths", "team-kills", "team-knocks", "team-deaths"].forEach(
   (id) => $input(id).addEventListener("change", renderTimeline)
 );
@@ -232,7 +243,13 @@ tabButtons().forEach((btn) => {
 });
 
 document.addEventListener("keydown", (ev) => {
-  if (ev.key === "Escape" && state.demosOpen) setDemosOpen(false);
+  if (ev.key !== "Escape") return;
+  if (state.demosOpen) {
+    closeDemos();
+  } else if (!$("stats").hidden) {
+    setStatsOpen(false);
+    $("toggle-stats").focus({ preventScroll: true });
+  }
 });
 window.addEventListener("focus", () => refreshDemos(true));
 document.addEventListener("visibilitychange", () => refreshDemos(true));
@@ -301,6 +318,7 @@ function startPage(demosLoad) {
 startPage(loadDemos());
 
 window.addEventListener("popstate", () => {
+  setStatsOpen(false);
   const wanted = replayFromUrl();
   if (wanted) scrape(wanted);
   else openNewest();

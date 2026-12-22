@@ -234,7 +234,49 @@
           <button type="button" id="sort-placement" class="active" aria-pressed="true">Placement</button>
           <button type="button" id="sort-kills" aria-pressed="false">Kills</button>
         </div>
+        <button
+          id="toggle-stats"
+          type="button"
+          class="menu-btn"
+          aria-label="Statistics"
+          aria-expanded="false"
+          aria-controls="stats"
+          title="Statistics"
+        >
+          <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+            focusable="false"
+          >
+            <path d="M6 20v-6" />
+            <path d="M12 20V4" />
+            <path d="M18 20V9" />
+          </svg>
+        </button>
       </div>
+      <section id="stats" class="stats" aria-labelledby="stats-title" tabindex="-1" hidden>
+        <div class="stats-head">
+          <h2 id="stats-title">Statistics</h2>
+          <div id="stats-mode" class="sort" role="group" aria-label="Mode">
+            <button type="button" value="all" class="active" aria-pressed="true">All</button>
+            <button type="button" value="br" aria-pressed="false">Battle Royale</button>
+            <button type="button" value="reload" aria-pressed="false">Reload</button>
+          </div>
+          <div id="stats-range" class="sort" role="group" aria-label="Range">
+            <button type="button" value="100" class="active" aria-pressed="true">Last 100</button>
+            <button type="button" value="" aria-pressed="false">All games</button>
+          </div>
+        </div>
+        <p id="stats-hidden" class="hint" hidden>Accounts switched off in the sidebar are not counted.</p>
+        <p id="stats-message" class="stats-message" role="status"></p>
+        <button id="stats-retry" type="button" class="primary" hidden>Try again</button>
+        <div id="stats-body"></div>
+      </section>
       <div id="roster" class="roster"></div>
       <section class="timelines" id="timeline-section">
         <div class="tabs" role="group" aria-label="Timeline view">

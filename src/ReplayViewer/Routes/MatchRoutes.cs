@@ -27,6 +27,7 @@ internal sealed class MatchRoutes : IHttpRoute
             [("POST", "/api/update/apply")] = ApplyUpdate,
             [("GET", "/api/demos")] = Demos,
             [("POST", "/api/demos/delete")] = DeleteDemos,
+            [("GET", "/api/stats/matches")] = StatsMatches,
             [("POST", "/api/scrape")] = Scrape,
             [("GET", "/api/match")] = (context, _) => LastMatch(context, fileName: null),
             [("GET", "/api/match.json")] = (context, _) => LastMatch(context, fileName: "match.json"),
@@ -179,6 +180,9 @@ internal sealed class MatchRoutes : IHttpRoute
             .WriteJsonAsync(context.Response, new { demos = _scraper.ListDemos(), backfill })
             .ConfigureAwait(false);
     }
+
+    private Task StatsMatches(HttpListenerContext context, CancellationToken cancellationToken) =>
+        HttpJson.WriteJsonAsync(context.Response, _scraper.StatsMatches());
 
     private async Task DeleteDemos(HttpListenerContext context, CancellationToken cancellationToken)
     {

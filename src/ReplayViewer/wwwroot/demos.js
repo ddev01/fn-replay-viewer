@@ -15,6 +15,7 @@ import { prettyPlaylist } from "./format.js";
 import { demoFlag, fetchLookups } from "./linking.js";
 import { themedIcon } from "./markup.js";
 import { state } from "./state.js";
+import { refreshStats } from "./stats.js";
 
 const DEMO_PAGE = 20;
 const DEMO_REFRESH_MS = 10000;
@@ -590,6 +591,8 @@ async function deleteSelected() {
   } catch {
     showStatus("Could not delete the selected replays.");
   }
+  // The sidebar may be closed by now, with the statistics page already reloaded too early.
+  refreshStats();
   loadDemos();
 }
 
