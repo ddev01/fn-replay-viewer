@@ -6,6 +6,8 @@ public static class MapNames
     private static readonly (string Alias, string Name)[] ReloadMaps =
     [
         ("BlastBerry", "Venture"),
+        // The rotating Reload queues; the other islands record their own id, so this one is Venture.
+        ("Sunflower", "Venture"),
         ("PunchBerry", "Oasis"),
         ("DashBerry", "Slurp Rush"),
         ("SourSpawn", "Nitemare Island"),
@@ -15,6 +17,7 @@ public static class MapNames
         ("MatchMist", "Elite Stronghold"),
         ("BlendHeaded", "Stranger Things"),
         ("JumpBear", "Mini-Venture"),
+        ("OmegaEntrust", "Doomsday"),
     ];
 
     public static string? ForPlaylist(string? playlist)
