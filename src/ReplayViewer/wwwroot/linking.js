@@ -12,6 +12,7 @@ import {
   indexPlayers,
   linkTooltip,
   normId,
+  normalizeProfileUrl,
   platformName,
   profileUrl,
   removeLink,
@@ -335,7 +336,7 @@ async function onSubmit(ev) {
     /** @type {{ link: LinkingLink }} */
     const data = await api("POST", "/api/linking/links", {
       epic_id: epicId,
-      url,
+      url: normalizeProfileUrl(url),
       epic_name: current.name || null,
     });
     state.linkData ??= new Map();

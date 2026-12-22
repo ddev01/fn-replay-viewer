@@ -56,6 +56,25 @@ export function profileUrl(platform, handle) {
 }
 
 /**
+ * The server only takes a bare profile path, but people paste whatever the address bar showed
+ * (/@h/live, /@h/video/123, ?search_id=...). Reduces any such TikTok URL to its profile.
+ * shortcut: short links (vm.tiktok.com) cannot be resolved offline, so they pass through unchanged.
+ * @param {string} raw
+ * @returns {string}
+ */
+export function normalizeProfileUrl(raw) {
+  try {
+    const u = new URL(raw);
+    const m =
+      /^(?:www\.|m\.)?tiktok\.com$/i.test(u.hostname) && /^\/(@[A-Za-z0-9_.]{1,40})(?:\/|$)/.exec(u.pathname);
+    if (m) return `https://www.tiktok.com/${m[1]}`;
+  } catch {
+    // Not a URL: let the server say why.
+  }
+  return raw;
+}
+
+/**
  * @param {LinkingLink} link
  * @returns {string} how the link came about, e.g. "Twitch: nova (manual)"
  */

@@ -8,12 +8,28 @@ import {
   indexPlayers,
   linkTooltip,
   normId,
+  normalizeProfileUrl,
   profileUrl,
   removeLink,
   replayRequest,
   searchUrl,
   upsertLink,
 } from "../../src/ReplayViewer/wwwroot/linking-model.js";
+
+test("normalizeProfileUrl reduces TikTok URLs to the profile and leaves the rest alone", () => {
+  const want = "https://www.tiktok.com/@libsfn";
+  for (const u of [
+    "https://www.tiktok.com/@libsfn/live?enter_from_merge=general_search&search_id=2026&search_type=general",
+    "https://tiktok.com/@libsfn/video/7434204150479733793?lang=en",
+    "https://m.tiktok.com/@libsfn/",
+    "http://www.tiktok.com/@libsfn#x",
+  ]) {
+    assert.equal(normalizeProfileUrl(u), want);
+  }
+  assert.equal(normalizeProfileUrl("https://www.twitch.tv/Bolt/videos"), "https://www.twitch.tv/Bolt/videos");
+  assert.equal(normalizeProfileUrl("https://vm.tiktok.com/ZMabc/"), "https://vm.tiktok.com/ZMabc/");
+  assert.equal(normalizeProfileUrl("not a url"), "not a url");
+});
 
 const demo = { recordedAt: "2026-10-31T20:15:00+00:00", durationSeconds: 900 };
 const start = Date.parse(demo.recordedAt) / 1000;
