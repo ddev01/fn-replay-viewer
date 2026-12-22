@@ -18,7 +18,8 @@ internal static class MatchCache
     // every build (version and commit hash are compiled in), so every release dropped the cache.
     // Upgrade to a hash of the parsing sources if a forgotten bump ever serves stale matches.
     private const int FormatVersion = 5;
-    private const int KeepFiles = 200;
+    // About 5 KB each. This is the only copy once Fortnite drops the replay, and what the statistics read.
+    private const int KeepFiles = 1000;
 
     // Identifies the code that turns a replay into a MatchDocument; the parser package version
     // covers upstream parsing changes.
