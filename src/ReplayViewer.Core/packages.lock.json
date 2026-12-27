@@ -4,13 +4,13 @@
     "net10.0-windows7.0": {
       "FortniteReplayReader": {
         "type": "Direct",
-        "requested": "[3.2.0, )",
-        "resolved": "3.2.0",
-        "contentHash": "YM6yHy5lIv/5no2LVPOu/3nEZ3iPuUPAPYU5Yo2tv2kE6uvQFv0kIODVdhz4YZx/+xYNPIR6KFd9ZiTz4DNfnA==",
+        "requested": "[3.2.1, )",
+        "resolved": "3.2.1",
+        "contentHash": "0j3zGqU3eReFEaxOT5q35NL6J3B/uQvyE3eyTZRD9ODlE0jTTzJM1yjt9m9kO9r97ZgRRaeFlXtKpuUn1EPIJQ==",
         "dependencies": {
           "Microsoft.Extensions.Logging.Abstractions": "11.0.0",
-          "Unreal.Core": "3.2.0",
-          "Unreal.Encryption": "3.2.0"
+          "Unreal.Core": "3.2.1",
+          "Unreal.Encryption": "3.2.1"
         }
       },
       "Microsoft.Extensions.DependencyInjection.Abstractions": {
@@ -29,8 +29,8 @@
       },
       "OozSharp": {
         "type": "Transitive",
-        "resolved": "3.2.0",
-        "contentHash": "i2O/S6IxSNqMQOa7um15X1STWEeqY/2SXj/UrI/zvdGQ0ij1fDR2KO7TelP1CwIgF5Ip3AoJPni0KqaMgHlQ2Q=="
+        "resolved": "3.2.1",
+        "contentHash": "4CQul91wp86kuQDhPuoGFGZPJuHc0l3/wxUC0mtcY1p9cYWOiAtiI0HFydaLOUv0W+WhDfi+kJWPlFSCHBm3ww=="
       },
       "System.Diagnostics.DiagnosticSource": {
         "type": "Transitive",
@@ -39,18 +39,18 @@
       },
       "Unreal.Core": {
         "type": "Transitive",
-        "resolved": "3.2.0",
-        "contentHash": "IU9Ny6GIFOPoMDwlaRAPTYtzPJXxnjwZT9ZRg6FTHN0A1w1RvGesmYPEd6Re32rNZ0CSpVU3Ro+5+BBLFj3S1w==",
+        "resolved": "3.2.1",
+        "contentHash": "pqoVE/qXYzYhWVXRUIVEsBIIW1zbEciZo5usQ1nqSEbFF06feL9S5HtdC5CRknNe4OwxFLHtexD/EeJKfP4l0Q==",
         "dependencies": {
           "Microsoft.Extensions.Logging.Abstractions": "11.0.0"
         }
       },
       "Unreal.Encryption": {
         "type": "Transitive",
-        "resolved": "3.2.0",
-        "contentHash": "GqfFYiq8dFtYC9wkGbhvKnUyhfR1OrH1Mnoy76Bn8VVih1L7T6rb53bEiDwpKPHOgrPhE+fpP9JTYRA27fhkPg==",
+        "resolved": "3.2.1",
+        "contentHash": "TELjLpylMGrCi8tsVYrAQ4Tqw0efu10nDuD4218KpCsFHQqra2l/ntVA/qR0AEvghpPIiiWhow5K9z94nJ6QkA==",
         "dependencies": {
-          "OozSharp": "3.2.0"
+          "OozSharp": "3.2.1"
         }
       }
     }
