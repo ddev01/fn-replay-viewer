@@ -185,6 +185,19 @@ test("the pencil opens a panel with search links and a paste box", async ({ page
   await expect(pencil(page, "Bolt")).toBeFocused();
 });
 
+test("a click outside the panel closes it, a click inside does not", async ({ page }) => {
+  await open(page, { linking: true });
+  await pencil(page, "Bolt").click();
+  const dialog = page.getByRole("dialog", { name: "Streamer links: Bolt" });
+
+  // The panel's own padding, not one of its controls.
+  await dialog.click({ position: { x: 4, y: 4 } });
+  await expect(dialog).toBeVisible();
+
+  await page.mouse.click(5, 5);
+  await expect(dialog).toBeHidden();
+});
+
 test("a pasted URL is saved and the row updates at once", async ({ page }) => {
   const calls = await open(page, { linking: true });
   await pencil(page, "Bolt").click();

@@ -189,6 +189,8 @@ function ensureDialog() {
   if (dialog) return dialog;
   const el = document.createElement("dialog");
   el.className = "link-dialog";
+  // Native light dismiss: a click on the backdrop closes, like Escape.
+  el.setAttribute("closedby", "any");
   el.setAttribute("aria-labelledby", "link-title");
   el.innerHTML = `
     <h2 id="link-title"></h2>
