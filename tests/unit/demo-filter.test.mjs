@@ -37,7 +37,12 @@ test("classifyPlaylist reads size, ranked and build from the id", () => {
 
 test("playlistName words a queue like the game, and keeps ids it cannot read", () => {
   assert.equal(playlistName("Playlist_NoBuildBR_Habanero_Duo"), "Ranked Zero Build - Duos");
-  assert.equal(playlistName("Playlist_BrotherBouquet_NoBuild_Solo"), "Zero Build - Solo");
+  assert.equal(playlistName("Playlist_BrotherBouquet_NoBuild_Solo"), "FPS Zero Build - Solo");
+  assert.equal(playlistName("Playlist_BrotherBouquet"), "FPS - Duos");
+  assert.equal(
+    playlistName("Playlist_ShowdownTournament_FP_BrotherBouquetNoBuilSolo_CR"),
+    "FPS Zero Build - Solo Tournament"
+  );
   assert.equal(
     playlistName("Playlist_ShowdownTournament_FN_NoBuildBR_Trios"),
     "Zero Build - Trios Tournament"

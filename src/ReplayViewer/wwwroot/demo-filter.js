@@ -145,15 +145,17 @@ export function accountChoices(demos) {
 /**
  * What a playlist id says about the match. The ids are Epic's internal names, so this is a
  * best-effort read; an id it cannot read yields nulls and fails any filter on that facet.
+ * "BrotherBouquet" is the first-person mode; its Duos queue is the bare id.
  * shortcut: "Habanero" is treated as ranked from the ids seen so far; add ids as they turn up.
  * @param {string | undefined} playlist
  * @returns {{ size: string | null, ranked: string | null, build: string | null }}
  */
 export function classifyPlaylist(playlist) {
   if (!playlist) return { size: null, ranked: null, build: null };
+  // "NoBuil" is Epic's own typo in some first-person tournament ids.
   const size = /solo/i.test(playlist)
     ? "solo"
-    : /duo/i.test(playlist)
+    : /duo|^Playlist_BrotherBouquet$/i.test(playlist)
       ? "duos"
       : /trio/i.test(playlist)
         ? "trios"
@@ -164,21 +166,27 @@ export function classifyPlaylist(playlist) {
   return {
     size,
     ranked: /ranked|habanero/i.test(playlist) ? "ranked" : "unranked",
-    build: creative ? null : /no_?build|zero_?build/i.test(playlist) ? "zerobuild" : "build",
+    build: creative ? null : /no_?buil|zero_?build/i.test(playlist) ? "zerobuild" : "build",
   };
 }
 
 /**
- * The queue's name as the game words it, such as "Ranked Zero Build - Duos". Ids this cannot read
+ * The queue's name as the game words it, such as "Ranked Zero Build - Duos", with "FPS" for the
+ * first-person mode. Ids this cannot read
  * keep their internal name.
  * @param {string} playlist
  * @returns {string}
  */
 export function playlistName(playlist) {
   const { size, ranked, build } = classifyPlaylist(playlist);
-  if (!size || (build !== "zerobuild" && !/^Playlist_Default/i.test(playlist)))
-    return prettyPlaylist(playlist);
-  const mode = [ranked === "ranked" ? "Ranked" : "", build === "zerobuild" ? "Zero Build" : ""]
+  const fps = /brotherbouquet/i.test(playlist);
+  const known = build === "zerobuild" || fps || /^Playlist_Default/i.test(playlist);
+  if (!size || !known) return prettyPlaylist(playlist);
+  const mode = [
+    ranked === "ranked" ? "Ranked" : "",
+    fps ? "FPS" : "",
+    build === "zerobuild" ? "Zero Build" : "",
+  ]
     .filter(Boolean)
     .join(" ");
   const queue = size[0].toUpperCase() + size.slice(1) + (/tournament/i.test(playlist) ? " Tournament" : "");
