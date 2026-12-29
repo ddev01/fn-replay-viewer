@@ -8,10 +8,10 @@ import {
   filtersKey,
   isAccountHidden,
   mapChoices,
+  playlistName,
   saveHiddenAccounts,
 } from "./demo-filter.js";
 import { $, api, showStatus } from "./dom.js";
-import { prettyPlaylist } from "./format.js";
 import { demoFlag, fetchLookups } from "./linking.js";
 import { themedIcon } from "./markup.js";
 import { state } from "./state.js";
@@ -61,7 +61,7 @@ function demoTitle(demo) {
   // A file the parser stalls on has no map at all, and its file name means nothing to a player.
   if (demo.unreadable) return "Broken replay file";
   if (demo.mapName) return demo.mapName;
-  if (demo.playlist) return prettyPlaylist(demo.playlist);
+  if (demo.playlist) return playlistName(demo.playlist);
   return demo.name.replace(/\.replay$/i, "");
 }
 

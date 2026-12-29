@@ -4,6 +4,7 @@ import {
   accountChoices,
   activeFilterCount,
   classifyPlaylist,
+  playlistName,
   emptyFilters,
   filterDemos,
   playerHits,
@@ -32,6 +33,17 @@ test("classifyPlaylist reads size, ranked and build from the id", () => {
   });
   assert.equal(classifyPlaylist("Playlist_PlaygroundV2").build, null);
   assert.equal(classifyPlaylist(undefined).size, null);
+});
+
+test("playlistName words a queue like the game, and keeps ids it cannot read", () => {
+  assert.equal(playlistName("Playlist_NoBuildBR_Habanero_Duo"), "Ranked Zero Build - Duos");
+  assert.equal(playlistName("Playlist_BrotherBouquet_NoBuild_Solo"), "Zero Build - Solo");
+  assert.equal(
+    playlistName("Playlist_ShowdownTournament_FN_NoBuildBR_Trios"),
+    "Zero Build - Trios Tournament"
+  );
+  assert.equal(playlistName("Playlist_DefaultSquad"), "Squads");
+  assert.equal(playlistName("Playlist_ShowdownAlt_Solo"), "ShowdownAlt Solo");
 });
 
 test("filterDemos narrows by size, map, date and kills, and drops unknowns", () => {

@@ -1,5 +1,6 @@
 // @ts-check
 // The Demos panel's filters: pure functions of the replay list and the filter values, no DOM.
+import { prettyPlaylist } from "./format.js";
 
 /**
  * @typedef {{
@@ -165,6 +166,23 @@ export function classifyPlaylist(playlist) {
     ranked: /ranked|habanero/i.test(playlist) ? "ranked" : "unranked",
     build: creative ? null : /no_?build|zero_?build/i.test(playlist) ? "zerobuild" : "build",
   };
+}
+
+/**
+ * The queue's name as the game words it, such as "Ranked Zero Build - Duos". Ids this cannot read
+ * keep their internal name.
+ * @param {string} playlist
+ * @returns {string}
+ */
+export function playlistName(playlist) {
+  const { size, ranked, build } = classifyPlaylist(playlist);
+  if (!size || (build !== "zerobuild" && !/^Playlist_Default/i.test(playlist)))
+    return prettyPlaylist(playlist);
+  const mode = [ranked === "ranked" ? "Ranked" : "", build === "zerobuild" ? "Zero Build" : ""]
+    .filter(Boolean)
+    .join(" ");
+  const queue = size[0].toUpperCase() + size.slice(1) + (/tournament/i.test(playlist) ? " Tournament" : "");
+  return mode ? `${mode} - ${queue}` : queue;
 }
 
 /**
